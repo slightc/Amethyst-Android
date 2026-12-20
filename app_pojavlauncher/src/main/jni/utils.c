@@ -56,6 +56,7 @@ jstring convertStringJVM(JNIEnv* srcEnv, JNIEnv* dstEnv, jstring srcStr) {
     }
     
     const char* srcStrC = (*srcEnv)->GetStringUTFChars(srcEnv, srcStr, 0);
+    if (!srcStrC) return NULL;
     jstring dstStr = (*dstEnv)->NewStringUTF(dstEnv, srcStrC);
 	(*srcEnv)->ReleaseStringUTFChars(srcEnv, srcStr, srcStrC);
     return dstStr;

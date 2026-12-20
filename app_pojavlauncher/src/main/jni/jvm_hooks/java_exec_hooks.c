@@ -42,18 +42,22 @@ static void replaceLibPathInEnvBlock(JNIEnv *env, jbyteArray* envBlock, jint* en
  * which is used to handle the "open" command and "ffmpeg" invocations
  */
 static jint hooked_ProcessImpl_forkAndExec(JNIEnv *env, jobject process, jint mode, jbyteArray helperpath, jbyteArray prog, jbyteArray argBlock, jint argc, jbyteArray envBlock, jint envc, jbyteArray dir, jintArray std_fds, jboolean redirectErrorStream) {
-    const char *pProg = (char *)((*env)->GetByteArrayElements(env, prog, NULL));
-    const char* pProgBaseName = basename(pProg);
-    const size_t basename_len = strlen(pProgBaseName);
-    char prog_basename[basename_len];
-    memcpy(&prog_basename, pProgBaseName, basename_len + 1);
-    (*env)->ReleaseByteArrayElements(env, prog, (jbyte *)pProg, 0);
+    // ProcessImpl supplies a NUL-terminated program path. Compare it while
+    // pinned instead of copying the basename into a variable-size stack buffer.
+    jbyte *bytes = (*env)->GetByteArrayElements(env, prog, NULL);
+    if (!bytes) return -1;
+    const char *path = (const char *)bytes;
+    const char *slash = strrchr(path, '/');
+    const char *name = slash ? slash + 1 : path;
+    bool open = strcmp(name, "xdg-open") == 0;
+    bool ffmpeg = strcmp(name, "ffmpeg") == 0;
+    (*env)->ReleaseByteArrayElements(env, prog, bytes, JNI_ABORT);
 
-    if(strcmp(prog_basename, "xdg-open") == 0) {
+    if (open) {
         // When invoking xdg-open, send the open URL into Android
         Java_org_lwjgl_glfw_CallbackBridge_nativeClipboard(env, NULL, CLIPBOARD_OPEN, argBlock);
         return 0;
-    }else if(strcmp(prog_basename, "ffmpeg") == 0) {
+    } else if (ffmpeg) {
         // When invoking ffmpeg, always replace the program path with the path to ffmpeg from the plugin.
         // This allows us to replace the executable name, which is needed because android doesn't allow
         // us to put files that don't start with "lib" and end with ".so" into folders that we can execute

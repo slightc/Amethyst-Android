@@ -265,32 +265,51 @@ void noncritical_set_stackqueue(__attribute__((unused)) JNIEnv *env, __attribute
 }
 
 JNIEXPORT jstring JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeClipboard(JNIEnv* env, __attribute__((unused)) jclass clazz, jint action, jbyteArray copySrc) {
-#ifdef DEBUG
-    LOGD("Debug: Clipboard access is going on\n", pojav_environ->isUseStackQueueCall);
-#endif
-
-    JNIEnv *dalvikEnv;
-    (*pojav_environ->dalvikJavaVMPtr)->AttachCurrentThread(pojav_environ->dalvikJavaVMPtr, &dalvikEnv, NULL);
-    assert(dalvikEnv != NULL);
-    assert(pojav_environ->bridgeClazz != NULL);
-
-    LOGD("Clipboard: Converting string\n");
-    char *copySrcC;
-    jstring copyDst = NULL;
-    if (copySrc) {
-        copySrcC = (char *)((*env)->GetByteArrayElements(env, copySrc, NULL));
-        copyDst = (*dalvikEnv)->NewStringUTF(dalvikEnv, copySrcC);
+    JavaVM *vm = pojav_environ->dalvikJavaVMPtr;
+    JNIEnv *android = NULL;
+    jint status = (*vm)->GetEnv(vm, (void **)&android, JNI_VERSION_1_6);
+    // SDL caches this thread's Android JNIEnv between joystick polls. Detaching
+    // a borrowed attachment invalidates that pointer even if we reattach later.
+    bool attachedHere = status == JNI_EDETACHED;
+    if (attachedHere) status = (*vm)->AttachCurrentThread(vm, &android, NULL);
+    if (status != JNI_OK || !android) {
+        LOGE("Cannot access Android clipboard bridge (JNI status %d)", status);
+        return NULL;
     }
 
-    LOGD("Clipboard: Calling 2nd\n");
-    jstring pasteDst = convertStringJVM(dalvikEnv, env, (jstring) (*dalvikEnv)->CallStaticObjectMethod(dalvikEnv, pojav_environ->bridgeClazz, pojav_environ->method_accessAndroidClipboard, action, copyDst));
-
+    jstring input = NULL, output = NULL, result = NULL;
+    if (!attachedHere && (*android)->ExceptionCheck(android)) return NULL;
     if (copySrc) {
-        (*dalvikEnv)->DeleteLocalRef(dalvikEnv, copyDst);
-        (*env)->ReleaseByteArrayElements(env, copySrc, (jbyte *)copySrcC, 0);
+        // GLFW passes a byte buffer, while xdg-open passes a NUL-separated argv.
+        jsize length = (*env)->GetArrayLength(env, copySrc);
+        char *bytes = malloc((size_t)length + 1);
+        if (!bytes) goto cleanup;
+        (*env)->GetByteArrayRegion(env, copySrc, 0, length, (jbyte *)bytes);
+        bytes[length] = '\0';
+        if (!(*env)->ExceptionCheck(env)) input = (*android)->NewStringUTF(android, bytes);
+        free(bytes);
+        if (!input) goto cleanup;
     }
-    (*pojav_environ->dalvikJavaVMPtr)->DetachCurrentThread(pojav_environ->dalvikJavaVMPtr);
-    return pasteDst;
+
+    if (action == CLIPBOARD_OPEN) {
+        LOGI("Opening game link (Android thread already attached: %d)", !attachedHere);
+    }
+    output = (jstring)(*android)->CallStaticObjectMethod(android, pojav_environ->bridgeClazz,
+            pojav_environ->method_accessAndroidClipboard, action, input);
+    if (!(*android)->ExceptionCheck(android) && output) {
+        result = convertStringJVM(android, env, output);
+    }
+
+cleanup:
+    if (output) (*android)->DeleteLocalRef(android, output);
+    if (input) (*android)->DeleteLocalRef(android, input);
+    // Exceptions raised by the Android callback cannot propagate into the game VM.
+    if ((*android)->ExceptionCheck(android)) {
+        (*android)->ExceptionDescribe(android);
+        (*android)->ExceptionClear(android);
+    }
+    if (attachedHere) (*vm)->DetachCurrentThread(vm);
+    return result;
 }
 
 JNIEXPORT jboolean JNICALL JavaCritical_org_lwjgl_glfw_CallbackBridge_nativeSetInputReady(jboolean inputReady) {
