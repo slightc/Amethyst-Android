@@ -181,6 +181,10 @@ public class JREUtils {
     public static void setJavaEnvironment(Activity activity, String jreHome) throws Throwable {
         Map<String, String> envMap = new ArrayMap<>();
         envMap.put("POJAV_NATIVEDIR", NATIVE_LIB_DIR);
+        if (Build.VERSION.SDK_INT >= 29) {
+            boolean labels = LauncherPreferences.DEFAULT_PREF.getBoolean("switch_pro_labels", true);
+            envMap.put("SDL_GAMECONTROLLERCONFIG", SwitchProMapping.mapping(labels));
+        }
         envMap.put("JAVA_HOME", jreHome);
         envMap.put("HOME", Tools.DIR_GAME_HOME);
         envMap.put("TMPDIR", Tools.DIR_CACHE.getAbsolutePath());

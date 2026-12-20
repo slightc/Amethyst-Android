@@ -21,6 +21,10 @@ public class MinecraftProfile {
 	public boolean logConfigIsXML;
 	public String pojavRendererName;
 	public boolean useANGLE;
+	// Null means a pre-toggle profile. Leave its original Fabric behavior untouched.
+	public Boolean controllerSupport;
+	public String controllerBaseVersion;
+	public String[] controllerJars;
 	public String controlFile;
 	public MinecraftResolution[] resolution;
 
@@ -57,5 +61,8 @@ public class MinecraftProfile {
 		controlFile = profile.controlFile;
 		resolution = profile.resolution;
 		useANGLE = profile.useANGLE;
+		controllerSupport = profile.controllerSupport;
+		controllerBaseVersion = profile.controllerBaseVersion;
+		controllerJars = profile.controllerJars == null ? null : profile.controllerJars.clone();
 	}
 }

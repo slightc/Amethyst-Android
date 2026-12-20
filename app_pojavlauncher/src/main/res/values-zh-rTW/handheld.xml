@@ -3,8 +3,19 @@
     <string name="handheld_choose">選擇 Minecraft 版本</string>
     <string name="handheld_beta">%1$s · 含測試版模組</string>
     <string name="handheld_install">一鍵安裝\nFabric + Sodium + Controlify</string>
-    <string name="handheld_note">獨立設定，含 Fabric API 和 YACL。Sodium 在 Android 上可能出現畫面異常或閃退。</string>
+    <string name="handheld_note">獨立設定。安裝時會檢查相依性，必要時改用相容舊版或測試版。Sodium 在 Android 上可能出現畫面異常或閃退。</string>
     <string name="handheld_progress">正在安裝 %1$s…</string>
     <string name="handheld_ready">Handheld %1$s 已就緒，點選啟動即可補齊遊戲檔案。</string>
     <string name="handheld_failed">安裝失敗。再次點選可重試，已驗證的檔案會保留。</string>
+    <string name="handheld_refresh">重新整理</string>
+    <string name="handheld_loading">正在比對 Fabric 和 Modrinth 版本…</string>
+    <string name="handheld_unavailable">無法取得版本，請重新整理。%1$s</string>
+    <string name="handheld_cached">網路無法使用，正在使用上次取得的版本。</string>
+    <string name="handheld_adjusted">已調整為相容版本 · %1$s</string>
+    <string name="controller_support">控制器支援 · Controlify</string>
+    <string name="controller_support_note">儲存時比對目前版本的 Fabric 和 Controlify，保留原存檔。必要時會使用測試版模組。</string>
+    <string name="controller_unsupported">請選擇原版正式版或 Fabric 設定。</string>
+    <string name="controller_failed">控制器支援安裝失敗，原設定未變更。%1$s</string>
+    <string name="switch_pro_labels">Switch Pro · 按鍵帽字母對應 ABXY</string>
+    <string name="switch_pro_labels_note">適用於 Android 10 以上的藍牙控制器。關閉後依實體位置對應，重新啟動遊戲生效。</string>
 </resources>

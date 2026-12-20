@@ -20,10 +20,10 @@ import net.kdt.pojavlaunch.R;
 import net.kdt.pojavlaunch.Tools;
 import net.kdt.pojavlaunch.extra.ExtraConstants;
 import net.kdt.pojavlaunch.extra.ExtraCore;
+import net.kdt.pojavlaunch.modloaders.HandheldCatalog;
 import net.kdt.pojavlaunch.modloaders.HandheldPack;
 import net.kdt.pojavlaunch.prefs.LauncherPreferences;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -67,19 +67,44 @@ public class ProfileTypeSelectFragment extends Fragment {
     }
 
     private void bindHandheldPicker(View view) {
+        View refresh = view.findViewById(R.id.handheld_refresh);
+        refresh.setOnClickListener(v -> loadVersions(view, true));
+        loadVersions(view, false);
+    }
+
+    private void loadVersions(View view, boolean force) {
         Spinner picker = view.findViewById(R.id.handheld_game);
         TextView preview = view.findViewById(R.id.handheld_versions);
         View install = view.findViewById(R.id.handheld_profile);
-        List<HandheldPack> packs;
-        try {
-            packs = HandheldPack.readCatalog(getResources().openRawResource(R.raw.handheld_versions));
-        } catch (IOException | RuntimeException failure) {
-            install.setEnabled(false);
-            Tools.showError(requireActivity(), failure);
-            return;
-        }
+        View refresh = view.findViewById(R.id.handheld_refresh);
+        String previous = (String) picker.getTag();
+        picker.setEnabled(false);
+        install.setEnabled(false);
+        refresh.setEnabled(false);
+        preview.setText(R.string.handheld_loading);
+        PojavApplication.sExecutorService.execute(() -> {
+            try {
+                HandheldCatalog catalog = HandheldCatalog.load(force);
+                Tools.runOnUiThread(() -> {
+                    if (getView() != view) return;
+                    refresh.setEnabled(true);
+                    showVersions(picker, preview, install, catalog, previous);
+                });
+            } catch (Exception error) {
+                Tools.runOnUiThread(() -> {
+                    if (getView() != view) return;
+                    refresh.setEnabled(true);
+                    preview.setText(getString(R.string.handheld_unavailable, error.getMessage()));
+                });
+            }
+        });
+    }
 
-        String last = LauncherPreferences.DEFAULT_PREF.getString(LAST_HANDHELD_GAME, HandheldPack.DEFAULT_GAME);
+    private void showVersions(Spinner picker, TextView preview, View install,
+                              HandheldCatalog catalog, String previous) {
+        List<HandheldPack> packs = catalog.presets();
+        String last = previous != null ? previous :
+                LauncherPreferences.DEFAULT_PREF.getString(LAST_HANDHELD_GAME, HandheldPack.DEFAULT_GAME);
         List<String> labels = new ArrayList<>();
         int selected = 0;
         for (int i = 0; i < packs.size(); i++) {
@@ -90,19 +115,28 @@ public class ProfileTypeSelectFragment extends Fragment {
         }
         ArrayAdapter<String> adapter = new ArrayAdapter<>(requireContext(), android.R.layout.simple_spinner_item, labels);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        picker.setOnItemSelectedListener(null);
         picker.setAdapter(adapter);
+        picker.setEnabled(true);
+        install.setEnabled(true);
+        String status = catalog.stale ? getString(R.string.handheld_cached) + "\n" : "";
         picker.setSelection(selected);
-        preview.setText(packs.get(selected).preview());
+        picker.setTag(packs.get(selected).game);
+        preview.setText(status + packs.get(selected).preview());
         picker.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View item, int position, long id) {
-                preview.setText(packs.get(position).preview());
+                picker.setTag(packs.get(position).game);
+                preview.setText(status + packs.get(position).preview());
             }
 
             @Override
             public void onNothingSelected(AdapterView<?> parent) {}
         });
-        install.setOnClickListener(v -> installHandheld(packs.get(picker.getSelectedItemPosition())));
+        install.setOnClickListener(v -> {
+            int index = picker.getSelectedItemPosition();
+            if (index >= 0 && index < packs.size()) installHandheld(packs.get(index));
+        });
     }
 
     private void installHandheld(HandheldPack pack) {
@@ -115,8 +149,9 @@ public class ProfileTypeSelectFragment extends Fragment {
         // Reserve the task before queuing the worker so a second tap cannot start another install.
         ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, 0, R.string.handheld_progress, "Fabric");
         PojavApplication.sExecutorService.execute(() -> {
+            String adjusted;
             try {
-                pack.install((percent, name) -> ProgressLayout.setProgress(
+                adjusted = pack.install((percent, name) -> ProgressLayout.setProgress(
                         ProgressLayout.INSTALL_MODPACK, percent, R.string.handheld_progress, name));
             } catch (Exception error) {
                 ProgressLayout.clearProgress(ProgressLayout.INSTALL_MODPACK);
@@ -131,7 +166,9 @@ public class ProfileTypeSelectFragment extends Fragment {
                         ExtraCore.setValue(ExtraConstants.REFRESH_VERSION_SPINNER, key);
                         Tools.backToMainMenu(requireActivity());
                     }
-                    Toast.makeText(app, app.getString(R.string.handheld_ready, pack.game), Toast.LENGTH_LONG).show();
+                    String message = app.getString(R.string.handheld_ready, pack.game);
+                    if (!adjusted.isEmpty()) message += "\n" + app.getString(R.string.handheld_adjusted, adjusted);
+                    Toast.makeText(app, message, Toast.LENGTH_LONG).show();
                 } catch (RuntimeException error) {
                     Tools.showErrorRemote(app, R.string.handheld_failed, error);
                 } finally {

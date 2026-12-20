@@ -18,6 +18,11 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.Toast;
+import androidx.appcompat.widget.SwitchCompat;
+import com.kdt.mcgui.ProgressLayout;
+import net.kdt.pojavlaunch.PojavApplication;
+import net.kdt.pojavlaunch.modloaders.ControllerSupport;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.annotation.NonNull;
@@ -56,6 +61,8 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
     private Button mSaveButton, mDeleteButton, mControlSelectButton, mGameDirButton, mVersionSelectButton;
     private Spinner mDefaultRuntime, mDefaultRenderer;
     private CheckBox mUseANGLE;
+    private SwitchCompat controller;
+    private TextView controllerNote;
     private EditText mDefaultName, mDefaultJvmArgument;
     private TextView mDefaultPath, mDefaultVersion, mDefaultControl;
     private ImageView mProfileIcon;
@@ -94,11 +101,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         mDefaultRenderer.setAdapter(new ArrayAdapter<>(getContext(), R.layout.item_simple_list_1, renderList));
 
         // Set up behaviors
-        mSaveButton.setOnClickListener(v -> {
-            ProfileIconCache.dropIcon(mProfileKey);
-            save();
-            Tools.backToMainMenu(requireActivity());
-        });
+        mSaveButton.setOnClickListener(v -> save());
 
         mDeleteButton.setOnClickListener(v -> {
             if(LauncherProfiles.mainProfileJson.profiles.size() > 1){
@@ -160,7 +163,13 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
 
     private View.OnClickListener getVersionSelectListener() {
         return v -> VersionSelectorDialog.open(v.getContext(), false, (id, snapshot)-> {
+            if (!id.equals(ControllerSupport.base(mTempProfile))) {
+                mTempProfile.controllerBaseVersion = null;
+                mTempProfile.controllerJars = null;
+                mTempProfile.controllerSupport = null;
+            }
             mTempProfile.lastVersionId = id;
+            updateControllerAvailability(id);
             mDefaultVersion.setText(id);
         });
     }
@@ -196,7 +205,10 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         }
         mDefaultRenderer.setSelection(rendererIndex);
 
-        mDefaultVersion.setText(mTempProfile.lastVersionId);
+        String base = ControllerSupport.base(mTempProfile);
+        mDefaultVersion.setText(base);
+        controller.setChecked(ControllerSupport.enabled(mTempProfile));
+        updateControllerAvailability(base);
         mDefaultJvmArgument.setText(mTempProfile.javaArgs == null ? "" : mTempProfile.javaArgs);
         mDefaultName.setText(mTempProfile.name);
         mDefaultPath.setText(mTempProfile.gameDir == null ? "" : mTempProfile.gameDir);
@@ -233,6 +245,8 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         mDefaultRuntime = view.findViewById(R.id.vprof_editor_spinner_runtime);
         mDefaultRenderer = view.findViewById(R.id.vprof_editor_profile_renderer);
         mUseANGLE = view.findViewById(R.id.vprof_editor_profile_angle);
+        controller = view.findViewById(R.id.vprof_controller_support);
+        controllerNote = view.findViewById(R.id.vprof_controller_note);
         mDefaultVersion = view.findViewById(R.id.vprof_editor_version_spinner);
 
         mDefaultPath = view.findViewById(R.id.vprof_editor_path);
@@ -247,9 +261,15 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         mProfileIcon = view.findViewById(R.id.vprof_editor_profile_icon);
     }
 
+    private void updateControllerAvailability(String version) {
+        boolean supported = ControllerSupport.supports(version);
+        controller.setEnabled(supported);
+        if (!supported) controller.setChecked(false);
+        controllerNote.setText(supported ? R.string.controller_support_note : R.string.controller_unsupported);
+    }
+
     private void save(){
-        //First, check for potential issues in the inputs
-        mTempProfile.lastVersionId = mDefaultVersion.getText().toString();
+        String version = mDefaultVersion.getText().toString();
         mTempProfile.controlFile = mDefaultControl.getText().toString();
         mTempProfile.name = mDefaultName.getText().toString();
         mTempProfile.javaArgs = mDefaultJvmArgument.getText().toString()
@@ -269,9 +289,79 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         else mTempProfile.pojavRendererName = mRenderNames.get(mDefaultRenderer.getSelectedItemPosition());
 
 
-        LauncherProfiles.mainProfileJson.profiles.put(mProfileKey, mTempProfile);
-        LauncherProfiles.write();
+        MinecraftProfile original = LauncherProfiles.mainProfileJson.profiles.get(mProfileKey);
+        MinecraftProfile draft = new MinecraftProfile(mTempProfile);
+        boolean same = original != null && version.equals(ControllerSupport.base(original))
+                && java.util.Objects.equals(original.gameDir, draft.gameDir);
+        if (same && controller.isChecked() == ControllerSupport.enabled(original)) {
+            draft.lastVersionId = original.lastVersionId;
+            draft.controllerBaseVersion = original.controllerBaseVersion;
+            draft.controllerJars = original.controllerJars;
+            draft.controllerSupport = original.controllerSupport;
+            commit(draft);
+            return;
+        }
+        ControllerSupport.disable(draft);
+        draft.lastVersionId = version;
+        if (!controller.isChecked()) {
+            commit(draft);
+            return;
+        }
+        if (!Tools.requireNonDemoProfile(requireActivity())) return;
+        if (ProgressLayout.hasProcesses()) {
+            Toast.makeText(requireContext(), R.string.tasks_ongoing, Toast.LENGTH_LONG).show();
+            return;
+        }
+        View editor = requireView();
+        setEditable(false);
+        ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, 0, R.string.handheld_progress, "Controlify");
+        PojavApplication.sExecutorService.execute(() -> {
+            try {
+                String beta = ControllerSupport.enable(draft, (percent, name) ->
+                        ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, percent, R.string.handheld_progress, name));
+                Tools.runOnUiThread(() -> finishInstall(editor, draft, beta, null));
+            } catch (Exception failure) {
+                Tools.runOnUiThread(() -> finishInstall(editor, draft, "", failure));
+            }
+        });
+    }
+
+    private void setEditable(boolean enabled) {
+        for (View input : new View[]{mSaveButton, mDeleteButton, mGameDirButton, mDefaultPath,
+                mVersionSelectButton, mDefaultVersion, mControlSelectButton, mDefaultControl,
+                mDefaultRuntime, mDefaultRenderer, mUseANGLE, mDefaultName, mDefaultJvmArgument,
+                mProfileIcon, controller}) {
+            input.setEnabled(enabled);
+        }
+    }
+
+    private void finishInstall(View editor, MinecraftProfile draft, String beta, Exception error) {
+        ProgressLayout.clearProgress(ProgressLayout.INSTALL_MODPACK);
+        if (getView() != editor) return;
+        setEditable(true);
+        if (error != null) {
+            Tools.showError(requireActivity(), getString(R.string.controller_failed, error.getMessage()), error);
+            return;
+        }
+        if (!controller.isChecked() || !ControllerSupport.base(draft).equals(mDefaultVersion.getText().toString())) return;
+        if (!beta.isEmpty()) Toast.makeText(requireContext(), beta, Toast.LENGTH_LONG).show();
+        commit(draft);
+    }
+
+    private void commit(MinecraftProfile draft) {
+        ProfileIconCache.dropIcon(mProfileKey);
+        MinecraftProfile previous = LauncherProfiles.mainProfileJson.profiles.put(mProfileKey, draft);
+        try {
+            LauncherProfiles.write();
+        } catch (RuntimeException e) {
+            if (previous == null) LauncherProfiles.mainProfileJson.profiles.remove(mProfileKey);
+            else LauncherProfiles.mainProfileJson.profiles.put(mProfileKey, previous);
+            Tools.showError(requireActivity(), e);
+            return;
+        }
+        mTempProfile = draft;
         ExtraCore.setValue(ExtraConstants.REFRESH_VERSION_SPINNER, mProfileKey);
+        if (!getParentFragmentManager().isStateSaved()) Tools.backToMainMenu(requireActivity());
     }
 
     @Override

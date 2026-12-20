@@ -3,8 +3,19 @@
     <string name="handheld_choose">Select a Minecraft version</string>
     <string name="handheld_beta">%1$s · Beta mod</string>
     <string name="handheld_install">One-click install\nFabric + Sodium + Controlify</string>
-    <string name="handheld_note">Separate instance with Fabric API and YACL. Sodium may cause visual glitches or crashes on Android.</string>
+    <string name="handheld_note">Independent instance. Versions may change after dependency checks, including fallback to beta mods. Sodium may cause visual glitches or crashes on Android.</string>
     <string name="handheld_progress">Installing %1$s…</string>
     <string name="handheld_ready">Handheld %1$s is ready. Press Play to download any missing game files.</string>
     <string name="handheld_failed">Installation failed. Tap again to retry. Verified files will be reused.</string>
+    <string name="handheld_refresh">Refresh</string>
+    <string name="handheld_loading">Matching Fabric and Modrinth releases…</string>
+    <string name="handheld_unavailable">Could not fetch versions. Tap Refresh to retry. %1$s</string>
+    <string name="handheld_cached">Using cached versions.</string>
+    <string name="handheld_adjusted">Compatibility fallback · %1$s</string>
+    <string name="controller_support">Controller support · Controlify</string>
+    <string name="controller_support_note">Save to match Fabric and Controlify to this game version. Keeps your worlds. May use a beta if needed.</string>
+    <string name="controller_unsupported">Select a vanilla release or Fabric profile.</string>
+    <string name="controller_failed">Controller setup failed. Profile unchanged. %1$s</string>
+    <string name="switch_pro_labels">Switch Pro · Match ABXY labels</string>
+    <string name="switch_pro_labels_note">Bluetooth on Android 10+. Turn off for positional buttons. Restart the game to apply.</string>
 </resources>

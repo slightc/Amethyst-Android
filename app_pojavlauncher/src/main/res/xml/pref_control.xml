@@ -180,6 +180,11 @@
             android:key="gamepadPassthruForced"
             android:summary="@string/mcl_gamepad_forcedSDL_subtitle"
             android:title="@string/mcl_gamepad_forcedSDL"/>
+        <androidx.preference.SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="switch_pro_labels"
+            android:title="@string/switch_pro_labels"
+            android:summary="@string/switch_pro_labels_note" />
     </PreferenceCategory>
 
     <PreferenceCategory
