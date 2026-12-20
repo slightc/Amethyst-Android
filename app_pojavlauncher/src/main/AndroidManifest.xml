@@ -63,6 +63,10 @@
             android:label="@string/app_short_name"
             android:windowSoftInputMode="adjustResize"/>
         <activity
+            android:name=".gamepad.GamepadTestActivity"
+            android:configChanges="keyboardHidden|keyboard|navigation|orientation|screenSize"
+            android:exported="false" />
+        <activity
             android:name=".ImportControlActivity"
             android:configChanges="keyboard|keyboardHidden"
             android:exported="true"

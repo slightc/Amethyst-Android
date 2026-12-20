@@ -154,6 +154,12 @@
         android:title="@string/preference_category_controller_settings"
         >
         <Preference
+            android:title="@string/pad_test"
+            android:summary="@string/pad_test_summary">
+            <intent android:targetPackage="@string/application_package"
+                android:targetClass="net.kdt.pojavlaunch.gamepad.GamepadTestActivity" />
+        </Preference>
+        <Preference
             android:title="@string/preference_remap_controller_title"
             android:summary="@string/preference_remap_controller_description"
             android:fragment="net.kdt.pojavlaunch.fragments.GamepadMapperFragment"/>
@@ -180,11 +186,6 @@
             android:key="gamepadPassthruForced"
             android:summary="@string/mcl_gamepad_forcedSDL_subtitle"
             android:title="@string/mcl_gamepad_forcedSDL"/>
-        <androidx.preference.SwitchPreferenceCompat
-            android:defaultValue="true"
-            android:key="switch_pro_labels"
-            android:title="@string/switch_pro_labels"
-            android:summary="@string/switch_pro_labels_note" />
     </PreferenceCategory>
 
     <PreferenceCategory

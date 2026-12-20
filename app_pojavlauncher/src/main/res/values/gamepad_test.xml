@@ -1,0 +1,29 @@
+<resources>
+    <style name="PadText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/primary_text</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+    <style name="PadKey" parent="PadText">
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:text">—</item>
+    </style>
+    <style name="PadValue" parent="PadText">
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">#DCD9E1</item>
+        <item name="android:text">—</item>
+    </style>
+    <style name="PadPanel">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:background">@drawable/background_card</item>
+        <item name="android:padding">10dp</item>
+    </style>
+</resources>

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/background_app">
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@color/background_status_bar" android:paddingEnd="8dp">
+        <ImageButton android:id="@+id/pad_back" android:layout_width="48dp" android:layout_height="48dp"
+            android:src="@drawable/ic_arrow_back_white" android:contentDescription="@string/preference_back_title"
+            android:background="?attr/selectableItemBackgroundBorderless"/>
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="@string/pad_test" android:textStyle="bold" android:textSize="18sp"/>
+        <Button android:id="@+id/pad_clear" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:minWidth="56dp" style="@style/Widget.AppCompat.Button.Borderless" android:text="@string/pad_clear"
+            android:textSize="14sp" android:textAllCaps="false"/>
+        <Button android:id="@+id/pad_copy" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:minWidth="64dp" style="@style/Widget.AppCompat.Button.Borderless" android:text="@string/pad_copy"
+            android:textSize="14sp" android:textAllCaps="false" android:textColor="#E3B1FF"/>
+    </LinearLayout>
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:padding="12dp">
+            <TextView android:id="@+id/pad_device" style="@style/PadText" android:textSize="15sp"
+                android:textStyle="bold" android:gravity="center" android:text="@string/pad_waiting"/>
+            <LinearLayout android:id="@+id/pad_live" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="vertical">
+                <net.kdt.pojavlaunch.gamepad.GamepadView android:id="@+id/pad_view"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:importantForAccessibility="no"/>
+                <LinearLayout android:id="@+id/pad_readouts" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:orientation="horizontal" android:baselineAligned="false">
+                    <LinearLayout style="@style/PadPanel" android:layout_marginEnd="4dp">
+                        <TextView style="@style/PadText" android:text="@string/pad_raw" android:textColor="#DAB1FF"/>
+                        <TextView style="@style/PadKey" android:id="@+id/pad_raw_key"/>
+                        <TextView style="@style/PadValue" android:id="@+id/pad_raw_value"/>
+                        <TextView style="@style/PadValue" android:id="@+id/pad_raw_axes"/>
+                    </LinearLayout>
+                    <LinearLayout style="@style/PadPanel" android:layout_marginStart="4dp">
+                        <TextView style="@style/PadText" android:text="@string/pad_sdl" android:textColor="#67E4CB"/>
+                        <TextView style="@style/PadKey" android:id="@+id/pad_sdl_key"/>
+                        <TextView style="@style/PadValue" android:id="@+id/pad_sdl_value"/>
+                        <TextView style="@style/PadValue" android:id="@+id/pad_sdl_axes"/>
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+            <TextView style="@style/PadText" android:id="@+id/pad_note" android:layout_marginTop="8dp"
+                android:textSize="12sp" android:textColor="@color/secondary_text"/>
+            <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+                android:layout_width="match_parent" android:layout_height="wrap_content">
+                <TextView style="@style/PadText" android:id="@+id/pad_calibration"
+                    android:layout_width="0dp" android:layout_weight="1" android:textSize="13sp"
+                    android:textColor="#DAB1FF"/>
+                <Button android:id="@+id/pad_calibrate" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:text="@string/pad_calibrate"
+                    android:textAllCaps="false" android:textSize="14sp"/>
+            </LinearLayout>
+            <TextView style="@style/PadText" android:text="@string/pad_history" android:layout_marginTop="16dp"
+                android:textStyle="bold"/>
+            <TextView style="@style/PadValue" android:id="@+id/pad_history" android:lineSpacingExtra="4dp"/>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>
