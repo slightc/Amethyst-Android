@@ -82,7 +82,20 @@ public class SDLControllerManager
      * This method is called by SDL using JNI.
      */
     static void pollInputDevices() {
-        mJoystickHandler.pollInputDevices();
+        mJoystickHandler.pollInputDevices(testDevices == null ? InputDevice.getDeviceIds() : testDevices);
+    }
+
+    // Only the launcher's diagnostic activity sets this filter. The game runs in a separate process.
+    private static int[] testDevices;
+
+    public static void selectTestDevice(int deviceId) {
+        testDevices = deviceId < 0 ? new int[0] : new int[]{deviceId};
+        pollInputDevices();
+    }
+
+    public static void endDeviceTest() {
+        selectTestDevice(-1);
+        testDevices = null;
     }
 
     /**
@@ -233,14 +246,14 @@ class SDLJoystickHandler {
     /**
      * Handles adding and removing of input devices.
      */
-    synchronized void pollInputDevices() {
-        int[] deviceIds = InputDevice.getDeviceIds();
+    synchronized void pollInputDevices(int[] deviceIds) {
 
         for (int device_id : deviceIds) {
             if (SDLControllerManager.isDeviceSDLJoystick(device_id)) {
                 SDLJoystick joystick = getJoystick(device_id);
                 if (joystick == null) {
                     InputDevice joystickDevice = InputDevice.getDevice(device_id);
+                    if (joystickDevice == null) continue;
                     joystick = new SDLJoystick();
                     joystick.device_id = device_id;
                     joystick.name = joystickDevice.getName();

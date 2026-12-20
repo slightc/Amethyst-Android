@@ -23,25 +23,11 @@ import net.kdt.pojavlaunch.customcontrols.gamepad.Gamepad;
 import net.kdt.pojavlaunch.customcontrols.gamepad.GamepadMapperAdapter;
 
 import fr.spse.gamepad_remapper.RemapperManager;
-import fr.spse.gamepad_remapper.RemapperView;
+import net.kdt.pojavlaunch.gamepad.ButtonCalibration;
 
 public class GamepadMapperFragment extends Fragment implements
         View.OnKeyListener, View.OnGenericMotionListener, AdapterView.OnItemSelectedListener {
     public static final String TAG = "GamepadMapperFragment";
-    private final RemapperView.Builder mRemapperViewBuilder = new RemapperView.Builder(null)
-            .remapA(true)
-            .remapB(true)
-            .remapX(true)
-            .remapY(true)
-            .remapLeftJoystick(true)
-            .remapRightJoystick(true)
-            .remapStart(true)
-            .remapSelect(true)
-            .remapLeftShoulder(true)
-            .remapRightShoulder(true)
-            .remapLeftTrigger(true)
-            .remapRightTrigger(true)
-            .remapDpad(true);
     private final Handler mExitHandler = new Handler(Looper.getMainLooper());
     private final Runnable mExitRunnable = () -> {
         Activity activity = getActivity();
@@ -65,7 +51,7 @@ public class GamepadMapperFragment extends Fragment implements
         buttonRecyclerView.setOnKeyListener(this);
         buttonRecyclerView.setOnGenericMotionListener(this);
         buttonRecyclerView.requestFocus();
-        mInputManager = new RemapperManager(view.getContext(), mRemapperViewBuilder);
+        mInputManager = new RemapperManager(view.getContext(), ButtonCalibration.builder());
         Spinner grabStateSpinner = view.findViewById(R.id.gamepad_remapper_mode_spinner);
         ArrayAdapter<String> mGrabStateAdapter = new ArrayAdapter<>(view.getContext(), R.layout.support_simple_spinner_dropdown_item);
         mGrabStateAdapter.addAll(getString(R.string.customctrl_visibility_in_menus), getString(R.string.customctrl_visibility_ingame));

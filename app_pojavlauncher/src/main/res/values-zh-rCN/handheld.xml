@@ -16,6 +16,24 @@
     <string name="controller_support_note">保存时匹配当前游戏版本的 Fabric 和 Controlify，沿用原存档。必要时会使用测试版模组。</string>
     <string name="controller_unsupported">请选择原版正式版或 Fabric 配置。</string>
     <string name="controller_failed">手柄支持安装失败，原配置未更改。%1$s</string>
-    <string name="switch_pro_labels">Switch Pro · 按键帽字母映射 ABXY</string>
-    <string name="switch_pro_labels_note">适用于 Android 10 及以上的蓝牙手柄。关闭后按物理位置映射，重启游戏生效。</string>
+    <string name="pad_test">手柄测试</string>
+    <string name="pad_waiting">连接手柄后按任意键开始测试</string>
+    <string name="pad_help">SDL 显示键帽字母和物理位置，游戏内绑定可能另有设置。</string>
+    <string name="pad_unavailable">SDL 不可用 · %1$s</string>
+    <string name="pad_down">按下</string>
+    <string name="pad_up">松开</string>
+    <string name="pad_raw">Android · 原始输入</string>
+    <string name="pad_sdl">SDL3 · 映射结果</string>
+    <string name="pad_history">最近输入</string>
+    <string name="pad_clear">清空</string>
+    <string name="pad_copy">复制日志</string>
+    <string name="pad_copied">已复制手柄诊断日志</string>
+    <string name="pad_held">按住</string>
+    <string name="pad_calibrate">校准手柄</string>
+    <string name="pad_saved">正在使用已保存的按键校准</string>
+    <string name="pad_unsaved">尚无按键校准，使用默认映射</string>
+    <string name="pad_target">校准</string>
+    <string name="pad_default">默认</string>
+    <string name="pad_test_summary">对照 Android 原始键值、已保存的按键校准和 SDL3 实时输出</string>
+    <string name="pad_custom">custom_env.txt 已覆盖内置 SDL 映射。</string>
 </resources>

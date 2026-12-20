@@ -16,6 +16,24 @@
     <string name="controller_support_note">Save to match Fabric and Controlify to this game version. Keeps your worlds. May use a beta if needed.</string>
     <string name="controller_unsupported">Select a vanilla release or Fabric profile.</string>
     <string name="controller_failed">Controller setup failed. Profile unchanged. %1$s</string>
-    <string name="switch_pro_labels">Switch Pro · Match ABXY labels</string>
-    <string name="switch_pro_labels_note">Bluetooth on Android 10+. Turn off for positional buttons. Restart the game to apply.</string>
+    <string name="pad_test">Gamepad test</string>
+    <string name="pad_waiting">Connect a gamepad, then press a button</string>
+    <string name="pad_help">SDL shows the button label and position before in-game bindings.</string>
+    <string name="pad_unavailable">SDL unavailable · %1$s</string>
+    <string name="pad_down">DOWN</string>
+    <string name="pad_up">UP</string>
+    <string name="pad_raw">Android · Raw</string>
+    <string name="pad_sdl">SDL3 · Mapped</string>
+    <string name="pad_history">Recent inputs</string>
+    <string name="pad_clear">Clear</string>
+    <string name="pad_copy">Copy log</string>
+    <string name="pad_copied">Gamepad log copied</string>
+    <string name="pad_held">Held</string>
+    <string name="pad_calibrate">Calibrate</string>
+    <string name="pad_saved">Using saved buttons</string>
+    <string name="pad_unsaved">Default buttons</string>
+    <string name="pad_target">Calibration</string>
+    <string name="pad_default">Default</string>
+    <string name="pad_test_summary">Android key codes, saved button calibration and live SDL3 input</string>
+    <string name="pad_custom">custom_env.txt overrides the built-in SDL mapping.</string>
 </resources>

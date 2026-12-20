@@ -52,7 +52,7 @@ import org.lwjgl.glfw.CallbackBridge;
 
 import fr.spse.gamepad_remapper.GamepadHandler;
 import fr.spse.gamepad_remapper.RemapperManager;
-import fr.spse.gamepad_remapper.RemapperView;
+import net.kdt.pojavlaunch.gamepad.ButtonCalibration;
 
 /**
  * Class dealing with showing minecraft surface and taking inputs to dispatch them to minecraft
@@ -60,22 +60,8 @@ import fr.spse.gamepad_remapper.RemapperView;
 public class MinecraftGLSurface extends View implements GrabListener, DirectGamepadEnableHandler {
     /* Gamepad object for gamepad inputs, instantiated on need */
     private GamepadHandler mGamepadHandler;
-    /* The RemapperView.Builder object allows you to set which buttons to remap */
-    private final RemapperManager mInputManager = new RemapperManager(getContext(), new RemapperView.Builder(null)
-            .remapA(true)
-            .remapB(true)
-            .remapX(true)
-            .remapY(true)
-
-            .remapLeftJoystick(true)
-            .remapRightJoystick(true)
-            .remapStart(true)
-            .remapSelect(true)
-            .remapLeftShoulder(true)
-            .remapRightShoulder(true)
-            .remapLeftTrigger(true)
-            .remapRightTrigger(true)
-            .remapDpad(true));
+    private final RemapperManager mInputManager = new RemapperManager(getContext(), ButtonCalibration.builder());
+    private final ButtonCalibration sdlButtons = new ButtonCalibration();
 
     /* Sensitivity, adjusted according to screen size */
     private final double mSensitivityFactor = (1.4 * (1080f/ Tools.getDisplayMetrics((Activity) getContext()).heightPixels));
@@ -378,14 +364,13 @@ public class MinecraftGLSurface extends View implements GrabListener, DirectGame
         // that don't have controller code so we are, checking for em.
         boolean isGamepadEvent = Gamepad.isGamepadEvent(event);
         if (sdlEnabled && isGamepadEvent) {
-            final KeyEvent copy = new KeyEvent(event);
-            PojavApplication.sExecutorService.execute(() -> {
-                try {
-                    SDLActivity.handleKeyEvent(this, eventKeycode, copy, null);
-                } catch (Throwable ignored) {
-                    Log.e(TAG, "SDL failed to send keyevent!");
-                }
-            });
+            // Translate once, in input order. The launcher remapper below still needs the raw event.
+            sdlButtons.read(getContext(), event.getDevice());
+            try {
+                SDLActivity.handleKeyEvent(this, sdlButtons.sdlKey(eventKeycode), event, null);
+            } catch (RuntimeException | LinkageError failure) {
+                Log.e(TAG, "SDL failed to send keyevent", failure);
+            }
         }
         if(isGamepadEvent){
             if(mGamepadHandler == null) createGamepad(this, event.getDevice());

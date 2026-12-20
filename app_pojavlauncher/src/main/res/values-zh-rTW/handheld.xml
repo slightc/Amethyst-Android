@@ -16,6 +16,24 @@
     <string name="controller_support_note">儲存時比對目前版本的 Fabric 和 Controlify，保留原存檔。必要時會使用測試版模組。</string>
     <string name="controller_unsupported">請選擇原版正式版或 Fabric 設定。</string>
     <string name="controller_failed">控制器支援安裝失敗，原設定未變更。%1$s</string>
-    <string name="switch_pro_labels">Switch Pro · 按鍵帽字母對應 ABXY</string>
-    <string name="switch_pro_labels_note">適用於 Android 10 以上的藍牙控制器。關閉後依實體位置對應，重新啟動遊戲生效。</string>
+    <string name="pad_test">控制器測試</string>
+    <string name="pad_waiting">連接控制器後按任意鍵開始測試</string>
+    <string name="pad_help">SDL 顯示鍵帽字母和實體位置，遊戲內綁定可能另有設定。</string>
+    <string name="pad_unavailable">SDL 無法使用 · %1$s</string>
+    <string name="pad_down">按下</string>
+    <string name="pad_up">放開</string>
+    <string name="pad_raw">Android · 原始輸入</string>
+    <string name="pad_sdl">SDL3 · 對應結果</string>
+    <string name="pad_history">最近輸入</string>
+    <string name="pad_clear">清空</string>
+    <string name="pad_copy">複製記錄</string>
+    <string name="pad_copied">已複製控制器診斷記錄</string>
+    <string name="pad_held">按住</string>
+    <string name="pad_calibrate">校準控制器</string>
+    <string name="pad_saved">使用已儲存的按鍵校準</string>
+    <string name="pad_unsaved">尚未校準，使用預設按鍵</string>
+    <string name="pad_target">校準</string>
+    <string name="pad_default">預設</string>
+    <string name="pad_test_summary">比對 Android 原始按鍵值、已儲存的校準與 SDL3 即時輸出</string>
+    <string name="pad_custom">custom_env.txt 已覆蓋內建 SDL 對應。</string>
 </resources>

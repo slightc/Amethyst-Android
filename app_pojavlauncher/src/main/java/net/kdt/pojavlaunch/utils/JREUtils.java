@@ -181,10 +181,6 @@ public class JREUtils {
     public static void setJavaEnvironment(Activity activity, String jreHome) throws Throwable {
         Map<String, String> envMap = new ArrayMap<>();
         envMap.put("POJAV_NATIVEDIR", NATIVE_LIB_DIR);
-        if (Build.VERSION.SDK_INT >= 29) {
-            boolean labels = LauncherPreferences.DEFAULT_PREF.getBoolean("switch_pro_labels", true);
-            envMap.put("SDL_GAMECONTROLLERCONFIG", SwitchProMapping.mapping(labels));
-        }
         envMap.put("JAVA_HOME", jreHome);
         envMap.put("HOME", Tools.DIR_GAME_HOME);
         envMap.put("TMPDIR", Tools.DIR_CACHE.getAbsolutePath());
@@ -303,7 +299,7 @@ public class JREUtils {
         envMap.put("DALVIK_APPLICATION", Tools.jObjectToString(activity.getApplication()));
         envMap.put("DALVIK_JAVAVM", String.valueOf(Tools.getJavaVMPointer()));
 
-        readCustomEnv(envMap); // Must be last so it overrides anything the user sets for obvious reasons.
+        LauncherEnvironment.applyOverrides(envMap); // Keep user settings last.
 
         for (Map.Entry<String, String> env : envMap.entrySet()) {
             Logger.appendToLog("Added custom env: " + env.getKey() + "=" + env.getValue());
@@ -323,19 +319,6 @@ public class JREUtils {
         // return ldLibraryPath;
     }
 
-    private static void readCustomEnv(Map<String, String> envMap) throws IOException {
-        File customEnvFile = new File(Tools.DIR_GAME_HOME, "custom_env.txt");
-        if (customEnvFile.exists() && customEnvFile.isFile()) {
-            BufferedReader reader = new BufferedReader(new FileReader(customEnvFile));
-            String line;
-            while ((line = reader.readLine()) != null) {
-                // Not use split() as only split first one
-                int index = line.indexOf("=");
-                envMap.put(line.substring(0, index), line.substring(index + 1));
-            }
-            reader.close();
-        }
-    }
     public static void launchJavaVM(final AppCompatActivity activity, final Runtime runtime, File gameDirectory, final List<String> JVMArgs, final String userArgsString) throws Throwable {
         String runtimeHome = MultiRTUtils.getRuntimeHome(runtime.name).getAbsolutePath();
 
