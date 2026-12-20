@@ -64,7 +64,8 @@ public class MainMenuFragment extends Fragment {
         mEditProfileButton.setOnClickListener(v -> mVersionSpinner.openProfileEditor(requireActivity()));
 
         mPlayButton.setOnClickListener(v -> {
-            if (Tools.hasMods("sodium")
+            // Explicit profile choices already show the Android compatibility warning in the editor.
+            if (LauncherProfiles.getCurrentProfile().sodiumSupport == null && Tools.hasMods("sodium")
                     && !LauncherPreferences.DEFAULT_PREF.getBoolean("sodium_override", false)
                     && !HandheldPack.isHandheld(LauncherProfiles.getCurrentProfile())) {
                 AlertDialog sodiumWarningDialog = new AlertDialog.Builder(requireContext())

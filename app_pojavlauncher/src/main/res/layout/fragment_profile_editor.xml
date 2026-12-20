@@ -123,6 +123,27 @@
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintTop_toBottomOf="@id/vprof_controller_support" />
 
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/vprof_sodium_support"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/padding_moderate"
+                android:minHeight="48dp"
+                android:text="@string/sodium_support"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/vprof_controller_note" />
+
+            <TextView
+                android:id="@+id/vprof_sodium_note"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:textAppearance="?android:attr/textAppearanceSmall"
+                android:text="@string/sodium_support_note"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/vprof_sodium_support" />
+
             <TextView
                 android:id="@+id/textView7"
                 android:layout_width="wrap_content"
@@ -145,7 +166,7 @@
 
                 app:layout_constraintEnd_toStartOf="@id/vprof_editor_ctrl_button"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@+id/vprof_controller_note" />
+                app:layout_constraintTop_toBottomOf="@id/vprof_sodium_note" />
 
             <Button
                 android:id="@+id/vprof_editor_ctrl_button"

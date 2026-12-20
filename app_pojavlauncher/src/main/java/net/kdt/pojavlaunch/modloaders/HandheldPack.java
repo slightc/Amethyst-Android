@@ -59,9 +59,10 @@ public final class HandheldPack {
         }
     }
 
-    boolean available(boolean withSodium) {
+    boolean available(boolean controller, boolean sodium) {
+        if (!controller) return sodium && !choices.get(SODIUM).isEmpty();
         for (String id : ORDER) {
-            if (MENU.equals(id) || (!withSodium && SODIUM.equals(id))) continue;
+            if (MENU.equals(id) || (!sodium && SODIUM.equals(id))) continue;
             if (choices.get(id).isEmpty()) return false;
         }
         return true;
@@ -115,7 +116,7 @@ public final class HandheldPack {
 
     /** Download outside mods/. Never expose rejected candidates to Fabric. */
     private static File artifact(Release mod) throws IOException {
-        File target = new File(ControllerSupport.storage(), mod.sha512 + ".jar");
+        File target = new File(ProfileMods.storage(), mod.sha512 + ".jar");
         if (!matches(target, mod)) {
             download(mod.url, target, file -> {
                 if (!matches(file, mod)) throw new IOException("SHA-512 mismatch: " + mod.filename);
@@ -161,7 +162,8 @@ public final class HandheldPack {
     }
 
     /** Use already installed mods as fixed inputs. Only the returned files need to be added. */
-    Map<Release, File> resolve(boolean sodium, Map<String, FabricRequirements> existing,
+    Map<Release, File> resolve(boolean controller, boolean sodium,
+                               Map<String, FabricRequirements> existing,
                                Progress progress) throws IOException {
         Map<String, String> versions = new LinkedHashMap<>();
         versions.put("minecraft", game);
@@ -171,6 +173,7 @@ public final class HandheldPack {
         Map<String, String> pins = new LinkedHashMap<>();
         int n = 0;
         for (String id : ORDER) {
+            if (!controller && !SODIUM.equals(id)) continue;
             if ((!sodium && SODIUM.equals(id)) || (MENU.equals(id) && !pins.containsKey(MENU))) continue;
             if (existing.containsKey(id)) continue;
             String error = "No compatible " + id + " for Minecraft " + game;
@@ -227,7 +230,7 @@ public final class HandheldPack {
         installLoader();
         File mods = new File(instance, "mods");
         FileUtils.ensureDirectory(mods);
-        Map<String, FabricRequirements> installed = ControllerSupport.present(mods);
+        Map<String, FabricRequirements> installed = ProfileMods.present(mods, true, true);
         // Repair only recognized artifacts inside our own marked instance.
         for (List<Release> releases : choices.values()) {
             for (Release release : releases) {
@@ -237,7 +240,7 @@ public final class HandheldPack {
                 installed.put(release.id, FabricRequirements.read(file));
             }
         }
-        Map<Release, File> downloads = resolve(true, installed, progress);
+        Map<Release, File> downloads = resolve(true, true, installed, progress);
         StringBuilder summary = new StringBuilder();
         for (Map.Entry<Release, File> entry : downloads.entrySet()) {
             Release release = entry.getKey();
@@ -271,13 +274,16 @@ public final class HandheldPack {
                 current.lastVersionId = versionId;
                 current.controllerSupport = true;
                 current.controllerJars = null;
-                current.controllerBaseVersion = null;
+                current.modBaseVersion = null;
+                current.sodiumSupport = true;
+                current.sodiumJar = null;
                 LauncherProfiles.write();
                 return entry.getKey();
             }
         }
         MinecraftProfile profile = new MinecraftProfile();
         profile.controllerSupport = true;
+        profile.sodiumSupport = true;
         profile.name = "Handheld " + game;
         profile.icon = FabriclikeUtils.FABRIC_UTILS.getIconName();
         profile.gameDir = directory;

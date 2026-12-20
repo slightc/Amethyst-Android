@@ -15,7 +15,9 @@
     <string name="controller_support">控制器支援 · Controlify</string>
     <string name="controller_support_note">儲存時比對目前版本的 Fabric 和 Controlify，保留原存檔。必要時會使用測試版模組。</string>
     <string name="controller_unsupported">請選擇原版正式版或 Fabric 設定。</string>
-    <string name="controller_failed">控制器支援安裝失敗，原設定未變更。%1$s</string>
+    <string name="sodium_support">效能最佳化模組 · Sodium（鈉）</string>
+    <string name="sodium_support_note">儲存時自動比對 Fabric 和鈉。如遇畫面異常或閃退，請關閉此選項。</string>
+    <string name="profile_mods_failed">模組安裝失敗，原設定未變更。%1$s</string>
     <string name="pad_test">控制器測試</string>
     <string name="pad_waiting">連接控制器後按任意鍵開始測試</string>
     <string name="pad_help">SDL 顯示鍵帽字母和實體位置，遊戲內綁定可能另有設定。</string>

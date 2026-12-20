@@ -25,7 +25,8 @@ import java.util.Set;
  * Run with Fabric Loader and its libraries on the classpath. Arguments are the instance directory,
  * Minecraft version, Java major version and an optional fourth argument to require Mod Menu.
  * Pass the profile's fabric.* JVM properties, plus -DnoSodium=true for controller-only installs
- * or -Doff=true to verify that Controlify is disabled in an existing handheld profile.
+ * or -DsodiumOnly=true to verify standalone Sodium without controller dependencies.
+ * Use -Doff=true to verify that Controlify is disabled in an existing handheld profile.
  */
 public class VerifyPack {
     public static void main(String[] args) throws Exception {
@@ -58,6 +59,9 @@ public class VerifyPack {
         var excluded = new HashSet<String>();
         if (Boolean.getBoolean("noSodium")) excluded.add("sodium");
         if (Boolean.getBoolean("off")) excluded.add("controlify");
+        if (Boolean.getBoolean("sodiumOnly")) {
+            excluded.addAll(List.of("controlify", "fabric-api", "yet_another_config_lib_v3", "modmenu"));
+        }
         required.removeAll(excluded);
         for (var mod : resolved) {
             if (excluded.contains(mod.getId())) throw new IllegalStateException("Unexpected " + mod.getId());

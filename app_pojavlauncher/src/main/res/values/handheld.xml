@@ -15,7 +15,9 @@
     <string name="controller_support">Controller support · Controlify</string>
     <string name="controller_support_note">Save to match Fabric and Controlify to this game version. Keeps your worlds. May use a beta if needed.</string>
     <string name="controller_unsupported">Select a vanilla release or Fabric profile.</string>
-    <string name="controller_failed">Controller setup failed. Profile unchanged. %1$s</string>
+    <string name="sodium_support">Performance mods · Sodium</string>
+    <string name="sodium_support_note">Save to match Fabric and Sodium to this version. Turn off if graphics glitch or the game crashes.</string>
+    <string name="profile_mods_failed">Mod setup failed. Profile unchanged. %1$s</string>
     <string name="pad_test">Gamepad test</string>
     <string name="pad_waiting">Connect a gamepad, then press a button</string>
     <string name="pad_help">SDL shows the button label and position before in-game bindings.</string>

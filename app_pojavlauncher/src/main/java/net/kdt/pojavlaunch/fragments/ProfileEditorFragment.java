@@ -22,7 +22,7 @@ import android.widget.Toast;
 import androidx.appcompat.widget.SwitchCompat;
 import com.kdt.mcgui.ProgressLayout;
 import net.kdt.pojavlaunch.PojavApplication;
-import net.kdt.pojavlaunch.modloaders.ControllerSupport;
+import net.kdt.pojavlaunch.modloaders.ProfileMods;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.annotation.NonNull;
@@ -61,8 +61,8 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
     private Button mSaveButton, mDeleteButton, mControlSelectButton, mGameDirButton, mVersionSelectButton;
     private Spinner mDefaultRuntime, mDefaultRenderer;
     private CheckBox mUseANGLE;
-    private SwitchCompat controller;
-    private TextView controllerNote;
+    private SwitchCompat controller, sodium;
+    private TextView controllerNote, sodiumNote;
     private EditText mDefaultName, mDefaultJvmArgument;
     private TextView mDefaultPath, mDefaultVersion, mDefaultControl;
     private ImageView mProfileIcon;
@@ -163,13 +163,15 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
 
     private View.OnClickListener getVersionSelectListener() {
         return v -> VersionSelectorDialog.open(v.getContext(), false, (id, snapshot)-> {
-            if (!id.equals(ControllerSupport.base(mTempProfile))) {
-                mTempProfile.controllerBaseVersion = null;
+            if (!id.equals(ProfileMods.base(mTempProfile))) {
+                mTempProfile.modBaseVersion = null;
+                mTempProfile.sodiumJar = null;
+                mTempProfile.sodiumSupport = null;
                 mTempProfile.controllerJars = null;
                 mTempProfile.controllerSupport = null;
             }
             mTempProfile.lastVersionId = id;
-            updateControllerAvailability(id);
+            updateModAvailability(id);
             mDefaultVersion.setText(id);
         });
     }
@@ -205,10 +207,11 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         }
         mDefaultRenderer.setSelection(rendererIndex);
 
-        String base = ControllerSupport.base(mTempProfile);
+        String base = ProfileMods.base(mTempProfile);
         mDefaultVersion.setText(base);
-        controller.setChecked(ControllerSupport.enabled(mTempProfile));
-        updateControllerAvailability(base);
+        controller.setChecked(ProfileMods.controllerEnabled(mTempProfile));
+        sodium.setChecked(ProfileMods.sodiumEnabled(mTempProfile));
+        updateModAvailability(base);
         mDefaultJvmArgument.setText(mTempProfile.javaArgs == null ? "" : mTempProfile.javaArgs);
         mDefaultName.setText(mTempProfile.name);
         mDefaultPath.setText(mTempProfile.gameDir == null ? "" : mTempProfile.gameDir);
@@ -247,6 +250,8 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         mUseANGLE = view.findViewById(R.id.vprof_editor_profile_angle);
         controller = view.findViewById(R.id.vprof_controller_support);
         controllerNote = view.findViewById(R.id.vprof_controller_note);
+        sodium = view.findViewById(R.id.vprof_sodium_support);
+        sodiumNote = view.findViewById(R.id.vprof_sodium_note);
         mDefaultVersion = view.findViewById(R.id.vprof_editor_version_spinner);
 
         mDefaultPath = view.findViewById(R.id.vprof_editor_path);
@@ -261,10 +266,15 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         mProfileIcon = view.findViewById(R.id.vprof_editor_profile_icon);
     }
 
-    private void updateControllerAvailability(String version) {
-        boolean supported = ControllerSupport.supports(version);
+    private void updateModAvailability(String version) {
+        boolean supported = ProfileMods.supports(version);
         controller.setEnabled(supported);
-        if (!supported) controller.setChecked(false);
+        sodium.setEnabled(supported);
+        if (!supported) {
+            controller.setChecked(false);
+            sodium.setChecked(false);
+        }
+        sodiumNote.setText(supported ? R.string.sodium_support_note : R.string.controller_unsupported);
         controllerNote.setText(supported ? R.string.controller_support_note : R.string.controller_unsupported);
     }
 
@@ -291,19 +301,9 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
 
         MinecraftProfile original = LauncherProfiles.mainProfileJson.profiles.get(mProfileKey);
         MinecraftProfile draft = new MinecraftProfile(mTempProfile);
-        boolean same = original != null && version.equals(ControllerSupport.base(original))
-                && java.util.Objects.equals(original.gameDir, draft.gameDir);
-        if (same && controller.isChecked() == ControllerSupport.enabled(original)) {
-            draft.lastVersionId = original.lastVersionId;
-            draft.controllerBaseVersion = original.controllerBaseVersion;
-            draft.controllerJars = original.controllerJars;
-            draft.controllerSupport = original.controllerSupport;
-            commit(draft);
-            return;
-        }
-        ControllerSupport.disable(draft);
-        draft.lastVersionId = version;
-        if (!controller.isChecked()) {
+        boolean withController = controller.isChecked();
+        boolean withSodium = sodium.isChecked();
+        if (!ProfileMods.prepare(draft, original, version, withController, withSodium)) {
             commit(draft);
             return;
         }
@@ -314,10 +314,10 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         }
         View editor = requireView();
         setEditable(false);
-        ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, 0, R.string.handheld_progress, "Controlify");
+        ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, 0, R.string.handheld_progress, "Fabric");
         PojavApplication.sExecutorService.execute(() -> {
             try {
-                String beta = ControllerSupport.enable(draft, (percent, name) ->
+                String beta = ProfileMods.install(draft, withController, withSodium, (percent, name) ->
                         ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, percent, R.string.handheld_progress, name));
                 Tools.runOnUiThread(() -> finishInstall(editor, draft, beta, null));
             } catch (Exception failure) {
@@ -330,7 +330,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         for (View input : new View[]{mSaveButton, mDeleteButton, mGameDirButton, mDefaultPath,
                 mVersionSelectButton, mDefaultVersion, mControlSelectButton, mDefaultControl,
                 mDefaultRuntime, mDefaultRenderer, mUseANGLE, mDefaultName, mDefaultJvmArgument,
-                mProfileIcon, controller}) {
+                mProfileIcon, controller, sodium}) {
             input.setEnabled(enabled);
         }
     }
@@ -340,10 +340,12 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         if (getView() != editor) return;
         setEditable(true);
         if (error != null) {
-            Tools.showError(requireActivity(), getString(R.string.controller_failed, error.getMessage()), error);
+            Tools.showError(requireActivity(), getString(R.string.profile_mods_failed, error.getMessage()), error);
             return;
         }
-        if (!controller.isChecked() || !ControllerSupport.base(draft).equals(mDefaultVersion.getText().toString())) return;
+        if (controller.isChecked() != Boolean.TRUE.equals(draft.controllerSupport)
+                || sodium.isChecked() != Boolean.TRUE.equals(draft.sodiumSupport)
+                || !ProfileMods.base(draft).equals(mDefaultVersion.getText().toString())) return;
         if (!beta.isEmpty()) Toast.makeText(requireContext(), beta, Toast.LENGTH_LONG).show();
         commit(draft);
     }

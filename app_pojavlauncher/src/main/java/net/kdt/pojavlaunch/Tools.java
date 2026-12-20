@@ -57,7 +57,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
 import net.kdt.pojavlaunch.lifecycle.ContextExecutor;
-import net.kdt.pojavlaunch.modloaders.ControllerSupport;
+import net.kdt.pojavlaunch.modloaders.ProfileMods;
 import net.kdt.pojavlaunch.lifecycle.ContextExecutorTask;
 import net.kdt.pojavlaunch.lifecycle.LifecycleAwareAlertDialog;
 import net.kdt.pojavlaunch.memory.MemoryHoleFinder;
@@ -294,7 +294,7 @@ public final class Tools {
      * @return The found mods
      */
     public static List<File> getMods(String... filenames) {
-        if (ControllerSupport.isolated(LauncherProfiles.getCurrentProfile())) return new ArrayList<>();
+        if (ProfileMods.isolated(LauncherProfiles.getCurrentProfile())) return new ArrayList<>();
         File gameDir = getGameDir();
         File modsDir = new File(gameDir, "mods");
         File[] modFiles = modsDir.listFiles(file -> file.isFile() && file.getName().toLowerCase().endsWith(".jar"));
@@ -384,12 +384,17 @@ public final class Tools {
         return info.isAdreno() && info.glesMajorVersion >= 3;
     }
 
-    private static String[] sodiumMods = {"sodium", "embeddium", "rubidium", "xenon"};
+    private static final String[] sodiumMods = {"sodium", "embeddium", "rubidium", "xenon"};
+
+    public static boolean usesSodium() {
+        Boolean enabled = LauncherProfiles.getCurrentProfile().sodiumSupport;
+        return enabled != null ? enabled : hasMods("sodium");
+    }
 
     private static boolean affectedByLTWRenderDistanceIssue() {
         if(!"opengles3_ltw".equals(Tools.LOCAL_RENDERER)) return false;
         if(!affectedByRenderDistanceIssue()) return false;
-        if(hasMods(sodiumMods)) return false;
+        if (usesSodium() || hasMods("embeddium", "rubidium", "xenon")) return false;
 
         int renderDistance;
         try {
@@ -510,10 +515,9 @@ public final class Tools {
         javaArgList.add("-Dimgui.library.name=imgui-java");
         // We use an abomination to support all DH versions with a single library.
         javaArgList.add("-DZstdNativePath="+Tools.NATIVE_LIB_DIR+"/libzstd-jni-1.5.7-6-dhcompat.so");
-        // We only ever reach this point when user has already used the force run switch
         boolean hasSodiumMod = false;
         for (String modName : sodiumMods) {
-            if (hasMods(sodiumMods)) {
+            if ("sodium".equals(modName) ? usesSodium() : hasMods(modName)) {
                 hasSodiumMod = true;
                 File mixinPropertiesConfigFile = new File(getGameDir(), "config/" + modName + "-mixins.properties");
                 // Write mixin configs to somewhat help stability. We don't want more people complaining.
@@ -541,7 +545,7 @@ public final class Tools {
         }
         // We use a janky lwjgl setup. We don't want more people complaining it crashes.
         if (hasSodiumMod) javaArgList.add("-Dsodium.checks.issue2561=false");
-        ControllerSupport.addArguments(minecraftProfile, javaArgList);
+        ProfileMods.addArguments(minecraftProfile, javaArgList);
         javaArgList.add(versionInfo.mainClass);
         javaArgList.addAll(Arrays.asList(launchArgs));
         // ctx.appendlnToLog("full args: "+javaArgList.toString());

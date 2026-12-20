@@ -15,7 +15,9 @@
     <string name="controller_support">手柄支持 · Controlify</string>
     <string name="controller_support_note">保存时匹配当前游戏版本的 Fabric 和 Controlify，沿用原存档。必要时会使用测试版模组。</string>
     <string name="controller_unsupported">请选择原版正式版或 Fabric 配置。</string>
-    <string name="controller_failed">手柄支持安装失败，原配置未更改。%1$s</string>
+    <string name="sodium_support">性能优化模组 · Sodium（钠）</string>
+    <string name="sodium_support_note">保存时自动匹配 Fabric 和钠。如遇画面异常或闪退，请关闭此开关。</string>
+    <string name="profile_mods_failed">模组安装失败，原配置未更改。%1$s</string>
     <string name="pad_test">手柄测试</string>
     <string name="pad_waiting">连接手柄后按任意键开始测试</string>
     <string name="pad_help">SDL 显示键帽字母和物理位置，游戏内绑定可能另有设置。</string>
