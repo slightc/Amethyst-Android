@@ -3,12 +3,15 @@ package net.kdt.pojavlaunch.backup;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
+import android.content.DialogInterface;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.Window;
 import android.view.WindowManager;
@@ -16,11 +19,11 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Toast;
-import android.content.DialogInterface;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
@@ -110,13 +113,15 @@ public final class BackupDialog {
     private final Rows rows = new Rows();
     private Dialog panel;
     private ProgressBar progress;
-    private ScrollView inspector;
+    private LinearLayout header, inspector;
+    private ScrollView detailsScroll;
+    private ImageView delete;
     private EditText search;
     private TextView summary, placeholder, notice, status;
-    private Button primary, secondary, delete, close;
+    private Button primary, secondary, close;
     private Backup selected;
     private World world;
-    private boolean wide, busy, confirming;
+    private boolean wide, busy, confirming, filtering;
     private int request;
 
     private String text(int id, Object... args) {
@@ -136,6 +141,8 @@ public final class BackupDialog {
         list.setItemsCanFocus(true);
         list.setAdapter(rows);
         inspector = panel.findViewById(R.id.backup_inspector);
+        detailsScroll = panel.findViewById(R.id.backup_details_scroll);
+        header = panel.findViewById(R.id.backup_header);
         summary = panel.findViewById(R.id.backup_summary);
         placeholder = panel.findViewById(R.id.backup_placeholder);
         notice = panel.findViewById(R.id.backup_notice);
@@ -145,7 +152,8 @@ public final class BackupDialog {
         delete = panel.findViewById(R.id.backup_delete_action);
         close = panel.findViewById(R.id.backup_close);
         close.setOnClickListener(v -> back());
-        panel.findViewById(R.id.backup_folder).setOnClickListener(v -> {
+        Button folder = panel.findViewById(R.id.backup_folder);
+        folder.setOnClickListener(v -> {
             if (busy) return;
             try {
                 Tools.openPath(activity, store.backups, false);
@@ -161,7 +169,7 @@ public final class BackupDialog {
             public void afterTextChanged(Editable s) { filter(); }
         });
         panel.findViewById(R.id.backup_search_toggle).setOnClickListener(v -> {
-            if (!busy) toggleSearch(search.getVisibility() != View.VISIBLE);
+            if (!busy) toggleSearch(!filtering);
         });
         panel.setOnKeyListener((dialog, key, e) -> {
             if (key != KeyEvent.KEYCODE_ESCAPE && key != KeyEvent.KEYCODE_BUTTON_B) return false;
@@ -169,11 +177,18 @@ public final class BackupDialog {
             return true;
         });
         float scale = activity.getResources().getDisplayMetrics().density;
-        int width = Math.min(860, activity.getResources().getConfiguration().screenWidthDp - 24);
-        int height = Math.min(540, activity.getResources().getConfiguration().screenHeightDp - 24);
+        Configuration config = activity.getResources().getConfiguration();
+        int width = Math.min(900, config.screenWidthDp - 20);
+        int height = Math.min(560, config.screenHeightDp - (config.screenHeightDp < 420 ? 12 : 24));
         wide = width >= 620;
+        if (width < 520 * config.fontScale) {
+            header.setOrientation(LinearLayout.VERTICAL);
+            header.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            folder.setText(null);
+            folder.setCompoundDrawablePadding(0);
+        }
         panel.show();
-        window.setLayout((int) (width * scale), (int) (height * scale));
+        window.setLayout(Math.round(width * scale), Math.round(height * scale));
         run(R.string.backup_reading, store::list, items -> {
             all.addAll(items);
             filter();
@@ -181,9 +196,8 @@ public final class BackupDialog {
     }
 
     private void toggleSearch(boolean on) {
-        panel.findViewById(R.id.backup_heading).setVisibility(on ? View.GONE : View.VISIBLE);
-        summary.setVisibility(on ? View.GONE : View.VISIBLE);
-        search.setVisibility(on ? View.VISIBLE : View.GONE);
+        filtering = on;
+        updateHeader();
         ImageView toggle = panel.findViewById(R.id.backup_search_toggle);
         toggle.setImageResource(on ? android.R.drawable.ic_menu_close_clear_cancel : android.R.drawable.ic_menu_search);
         toggle.setContentDescription(text(on ? R.string.backup_close : R.string.backup_search));
@@ -202,7 +216,7 @@ public final class BackupDialog {
         if (busy) return;
         if (confirming) actions();
         else if (!wide && selected != null) clearDetails();
-        else if (search.getVisibility() == View.VISIBLE) toggleSearch(false);
+        else if (filtering) toggleSearch(false);
         else panel.dismiss();
     }
 
@@ -288,10 +302,12 @@ public final class BackupDialog {
         rows.notifyDataSetChanged();
         if (!wide) panel.findViewById(R.id.backup_browser).setVisibility(View.GONE);
         inspector.setVisibility(View.VISIBLE);
-        inspector.scrollTo(0, 0);
+        detailsScroll.scrollTo(0, 0);
         close.setText(wide ? R.string.backup_close : R.string.backup_back);
         TextView title = panel.findViewById(R.id.backup_world);
         TextView path = panel.findViewById(R.id.backup_path);
+        TextView target = panel.findViewById(R.id.backup_target);
+        target.setVisibility(View.GONE);
         ImageView icon = panel.findViewById(R.id.backup_icon);
         title.setText(R.string.backup_reading);
         path.setVisibility(View.VISIBLE);
@@ -325,8 +341,11 @@ public final class BackupDialog {
                 world = result;
                 if (bitmap != null) icon.setImageBitmap(bitmap);
                 title.setText(world == null ? item.file.getName() : world.name);
-                path.setText((world == null ? "" : item.file.getName() + "\n") + details(item)
-                        + (world != null && world.folder != null ? "\nsaves/" + world.folder : ""));
+                if (world != null && world.folder != null) {
+                    target.setText("saves/" + world.folder);
+                    target.setVisibility(View.VISIBLE);
+                }
+                path.setText((world == null ? "" : item.file.getName() + "\n") + details(item));
                 actions();
                 if (restore && world != null && world.folder != null) confirmRestore();
             });
@@ -335,7 +354,7 @@ public final class BackupDialog {
 
     private void actions() {
         confirming = false;
-        inspector.scrollTo(0, 0);
+        detailsScroll.scrollTo(0, 0);
         close.setText(wide ? R.string.backup_close : R.string.backup_back);
         panel.findViewById(R.id.backup_path).setVisibility(View.VISIBLE);
         primary.setTextColor(0xFFEBDFFF);
@@ -359,7 +378,7 @@ public final class BackupDialog {
 
     private void confirm(String message, int label, Runnable apply) {
         confirming = true;
-        inspector.scrollTo(0, 0);
+        detailsScroll.scrollTo(0, 0);
         close.setText(R.string.backup_back);
         notice.setVisibility(View.VISIBLE);
         panel.findViewById(R.id.backup_path).setVisibility(View.GONE);
@@ -495,6 +514,15 @@ public final class BackupDialog {
         progress.setIndeterminate(true);
         progress.setVisibility(running ? View.VISIBLE : View.INVISIBLE);
         status.setText(running ? text(label) : "");
+        updateHeader();
+    }
+
+    private void updateHeader() {
+        boolean showSearch = filtering && !busy;
+        header.setVisibility(showSearch ? View.GONE : View.VISIBLE);
+        search.setVisibility(showSearch ? View.VISIBLE : View.GONE);
+        summary.setVisibility(busy ? View.GONE : View.VISIBLE);
+        status.setVisibility(busy ? View.VISIBLE : View.GONE);
     }
 
     private void error(Exception e) {
