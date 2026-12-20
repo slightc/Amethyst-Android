@@ -1837,10 +1837,20 @@ public final class Tools {
         return currentProfile != null && currentProfile.isDemo();
     }
 
-    public static boolean isLocalProfile(Context ctx){
-        MinecraftAccount currentProfile = PojavProfile.getCurrentProfileContent(ctx, null);
-        return currentProfile == null || currentProfile.isLocal();
+    /** Check the selected profile when the user opens a local game management action. */
+    public static boolean requireNonDemoProfile(Activity activity) {
+        MinecraftAccount profile = PojavProfile.getCurrentProfileContent(activity, null);
+        if (profile == null) {
+            dialogOnUiThread(activity, R.string.no_minecraft_account_found, R.string.no_saved_accounts);
+            return false;
+        }
+        if (profile.isDemo()) {
+            dialogOnUiThread(activity, R.string.demo_unsupported, R.string.change_account);
+            return false;
+        }
+        return true;
     }
+
     public static boolean hasOnlineProfile(){
         for (MinecraftAccount accountToCheck : getAllProfiles()) {
             if (!accountToCheck.isLocal() && !accountToCheck.isDemo()) {
