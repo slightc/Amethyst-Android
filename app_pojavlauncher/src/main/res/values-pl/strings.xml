@@ -225,7 +225,7 @@
     <string name="main_add_account">Dodaj konto</string>
     <string name="tasks_ongoing">Zadania są w toku, proszę czekać</string>
     <string name="no_saved_accounts">Brak zapisanych kont</string>
-    <string name="mc_download_failed">Nie udało się pobrać Minecraft! Może to wynikać ze słabego połączenia sieciowego, nieprawidłowo umieszczonych plików, próby pobrania Minecrafta z konta lokalnego itp.</string>
+    <string name="mc_download_failed">Nie udało się pobrać gry Minecraft. Sprawdź połączenie z internetem i pliki gry.</string>
     <string name="xerr_unknown">Nieznany błąd API Xbox Live %d</string>
     <string name="xerr_no_account">Wygląda na to, że nie masz konta Xbox Live. Zaloguj się na stronie https://minecraft.net/ i spróbuj ponownie.</string>
     <string name="xerr_adult_verification">Osoba dorosła musi zweryfikować Twoje konto.</string>

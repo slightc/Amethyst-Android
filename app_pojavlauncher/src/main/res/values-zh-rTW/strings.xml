@@ -223,8 +223,7 @@
     <string name="main_add_account">新增帳戶</string>
     <string name="tasks_ongoing">任務進行中，請稍候</string>
     <string name="no_saved_accounts">沒有已保存的帳號</string>
-    <string name="mc_download_failed">Minecraft 下載失敗！
-可能是由於：網路異常、檔案放置錯誤、試圖透過離線帳號下載等。</string>
+    <string name="mc_download_failed">Minecraft 下載失敗，請檢查網路連線和遊戲檔案。</string>
     <string name="xerr_unknown">未知 Xbox Live API 錯誤 %d</string>
     <string name="xerr_no_account">您似乎沒有 Xbox Live 帳號，請在 https://minecraft.net/ 上登錄一次，然後重試。</string>
     <string name="xerr_adult_verification">需要成年人驗證你的帳號。</string>

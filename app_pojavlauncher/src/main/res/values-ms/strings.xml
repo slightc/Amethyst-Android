@@ -223,7 +223,7 @@
     <string name="main_add_account">Tambah akaun</string>
     <string name="tasks_ongoing">Tugas sedang dijalankan, sila tunggu</string>
     <string name="no_saved_accounts">Tiada akaun yang disimpan</string>
-    <string name="mc_download_failed">Gagal memuat turun Minecraft! Ini mungkin disebabkan oleh sambungan rangkaian yang tidak baik, fail yang tidak diletakkan dengan betul, mencuba untuk memuat turun Minecraft daripada akaun Tempatan, dsb..</string>
+    <string name="mc_download_failed">Muat turun Minecraft gagal. Semak sambungan Internet dan fail permainan anda.</string>
     <string name="xerr_unknown">Ralat Xbox Live API yang tidak diketahui %d</string>
     <string name="xerr_no_account">Anda nampaknya tidak mempunyai akaun Xbox Live. Sila log masuk sekali di https://minecraft.net/ dan cuba lagi.</string>
     <string name="xerr_adult_verification">Seorang dewasa perlu mengesahkan akaun anda.</string>

@@ -225,7 +225,7 @@ mcl_indítás_letöltés_folyamatban"</string>
     <string name="main_add_account">Fiók hozzáadása</string>
     <string name="tasks_ongoing">A feladatok folyamatban vannak, kérlek várj!</string>
     <string name="no_saved_accounts">Nincs elmentett fiókok</string>
-    <string name="mc_download_failed">A Minecraft letöltése sikertelen! Ennek az oka az lehet, hogy rossz a hálózat, helytelenül behelyezett fájlok, a Minecraft letöltése helyi fiókkal, stb.</string>
+    <string name="mc_download_failed">A Minecraft letöltése sikertelen. Ellenőrizd a hálózati kapcsolatot és a játék fájljait.</string>
     <string name="xerr_unknown">Ismeretlen Xbox Live API hiba: %d</string>
     <string name="xerr_no_account">Úgy tűnik, hogy nincsen Xbox Live fiókod. Kérlek, jelentkezz be a https://minecraft.net/ oldalán, majd próbáld újra.</string>
     <string name="xerr_adult_verification">Egy felnőtt segítsége lesz szükséged a fiókod megerősítéséhez.</string>
