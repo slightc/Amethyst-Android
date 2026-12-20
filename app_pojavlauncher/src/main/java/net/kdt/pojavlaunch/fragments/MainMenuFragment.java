@@ -20,6 +20,7 @@ import com.kdt.mcgui.mcVersionSpinner;
 import net.kdt.pojavlaunch.CustomControlsActivity;
 import net.kdt.pojavlaunch.R;
 import net.kdt.pojavlaunch.Tools;
+import net.kdt.pojavlaunch.backup.BackupDialog;
 import net.kdt.pojavlaunch.extra.ExtraConstants;
 import net.kdt.pojavlaunch.extra.ExtraCore;
 import net.kdt.pojavlaunch.modloaders.HandheldPack;
@@ -84,6 +85,13 @@ public class MainMenuFragment extends Fragment {
             if (Tools.requireNonDemoProfile(requireActivity())) {
                 openPath(v.getContext(), getCurrentProfileDirectory(), false);
             }
+        });
+
+        mOpenDirectoryButton.setOnLongClickListener(v -> {
+            if (Tools.requireNonDemoProfile(requireActivity())) {
+                BackupDialog.show(requireActivity(), getCurrentProfileDirectory());
+            }
+            return true;
         });
 
         mNewsButton.setOnLongClickListener((v)->{

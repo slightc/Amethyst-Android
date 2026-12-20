@@ -53,6 +53,7 @@ import androidx.drawerlayout.widget.DrawerLayout;
 
 import com.kdt.LoggerView;
 
+import net.kdt.pojavlaunch.backup.BackupDialog;
 import net.kdt.pojavlaunch.customcontrols.ControlButtonMenuListener;
 import net.kdt.pojavlaunch.customcontrols.ControlData;
 import net.kdt.pojavlaunch.customcontrols.ControlDrawerData;
@@ -586,12 +587,11 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
         Context ctx = touchpad.getContext(); // no more better way to obtain a context statically
         ((Activity)ctx).runOnUiThread(() -> {
             try {
-                if(link.startsWith("file:")) {
-                    int truncLength = 5;
-                    if(link.startsWith("file://")) truncLength = 7;
-                    String path = link.substring(truncLength);
-                    Tools.openPath(ctx, new File(path), false);
-                }else {
+                if (link.startsWith("file:") || link.startsWith("/") || link.equals("backups")
+                        || link.equals("./backups")) {
+                    String path = link.startsWith("file:") ? Uri.decode(link.substring(5)) : link;
+                    ((MainActivity) ctx).openGamePath(path);
+                } else {
                     Intent intent = new Intent(Intent.ACTION_VIEW);
                     intent.setDataAndType(Uri.parse(link), "*/*");
                     ctx.startActivity(intent);
@@ -602,12 +602,19 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
         });
     }
 
-    @SuppressWarnings("unused") //TODO: actually use it
+    private void openGamePath(String path) {
+        File game = Tools.getGameDirPath(minecraftProfile);
+        File file = new File(path);
+        if (!file.isAbsolute()) file = new File(game, path);
+        if (!BackupDialog.intercept(this, game, file)) Tools.openPath(this, file, false);
+    }
+
+    @Keep
     public static void openPath(String path) {
         Context ctx = touchpad.getContext(); // no more better way to obtain a context statically
         ((Activity)ctx).runOnUiThread(() -> {
             try {
-                Tools.openPath(ctx, new File(path), false);
+                ((MainActivity) ctx).openGamePath(path);
             } catch (Throwable th) {
                 Tools.showError(ctx, th);
             }
