@@ -1,14 +1,22 @@
 package net.kdt.pojavlaunch.fragments;
 
+import android.content.Context;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 
+import com.kdt.mcgui.ProgressLayout;
+
+import net.kdt.pojavlaunch.PojavApplication;
 import net.kdt.pojavlaunch.R;
 import net.kdt.pojavlaunch.Tools;
+import net.kdt.pojavlaunch.extra.ExtraConstants;
+import net.kdt.pojavlaunch.extra.ExtraCore;
+import net.kdt.pojavlaunch.modloaders.HandheldPack;
 
 public class ProfileTypeSelectFragment extends Fragment {
     public static final String TAG = "ProfileTypeSelectFragment";
@@ -30,6 +38,7 @@ public class ProfileTypeSelectFragment extends Fragment {
         // in FabricInstallFragment.onDownloadFinished() and ModVersionListFragment.onDownloadFinished()
         view.findViewById(R.id.optifine_profile).setOnClickListener(v ->
                 tryInstall(OptiFineInstallFragment.class, OptiFineInstallFragment.TAG));
+        view.findViewById(R.id.handheld_profile).setOnClickListener(v -> installHandheld());
         view.findViewById(R.id.modded_profile_fabric).setOnClickListener((v)->
                 tryInstall(FabricInstallFragment.class, FabricInstallFragment.TAG));
         view.findViewById(R.id.modded_profile_forge).setOnClickListener((v)->
@@ -44,6 +53,41 @@ public class ProfileTypeSelectFragment extends Fragment {
                 tryInstall(QuiltInstallFragment.class, QuiltInstallFragment.TAG));
         view.findViewById(R.id.modded_profile_bta).setOnClickListener((v)->
                 tryInstall(BTAInstallFragment.class, BTAInstallFragment.TAG));
+    }
+
+    private void installHandheld() {
+        if (!Tools.requireNonDemoProfile(requireActivity())) return;
+        Context app = requireContext().getApplicationContext();
+        if (ProgressLayout.hasProcesses()) {
+            Toast.makeText(app, R.string.tasks_ongoing, Toast.LENGTH_LONG).show();
+            return;
+        }
+        // Reserve the task before queuing the worker so a second tap cannot start another install.
+        ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, 0, R.string.handheld_progress, "Fabric");
+        PojavApplication.sExecutorService.execute(() -> {
+            try {
+                HandheldPack.install((percent, name) -> ProgressLayout.setProgress(
+                        ProgressLayout.INSTALL_MODPACK, percent, R.string.handheld_progress, name));
+            } catch (Exception error) {
+                ProgressLayout.clearProgress(ProgressLayout.INSTALL_MODPACK);
+                Tools.showErrorRemote(app, R.string.handheld_failed, error);
+                return;
+            }
+            Tools.runOnUiThread(() -> {
+                try {
+                    String key = HandheldPack.registerProfile();
+                    if (isResumed() && !getParentFragmentManager().isStateSaved()) {
+                        ExtraCore.setValue(ExtraConstants.REFRESH_VERSION_SPINNER, key);
+                        Tools.backToMainMenu(requireActivity());
+                    }
+                    Toast.makeText(app, R.string.handheld_ready, Toast.LENGTH_LONG).show();
+                } catch (RuntimeException error) {
+                    Tools.showErrorRemote(app, R.string.handheld_failed, error);
+                } finally {
+                    ProgressLayout.clearProgress(ProgressLayout.INSTALL_MODPACK);
+                }
+            });
+        });
     }
 
     private void tryInstall(Class<? extends Fragment> fragmentClass, String tag){

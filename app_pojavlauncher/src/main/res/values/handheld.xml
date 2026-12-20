@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="handheld_install">One-click install · 1.21.1\nFabric + Sodium + Controlify</string>
+    <string name="handheld_note">Separate instance with Fabric API and YACL. Sodium may cause visual glitches or crashes on Android.</string>
+    <string name="handheld_progress">Installing %1$s…</string>
+    <string name="handheld_ready">Handheld 1.21.1 is ready. Press Play to download any missing game files.</string>
+    <string name="handheld_failed">Installation failed. Tap again to retry. Verified files will be reused.</string>
+</resources>

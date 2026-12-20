@@ -80,6 +80,23 @@
             />
 
         <com.kdt.mcgui.MineButton
+            android:id="@+id/handheld_profile"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="@dimen/padding_large"
+            android:layout_marginTop="@dimen/padding_large"
+            android:textAllCaps="false"
+            android:text="@string/handheld_install" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="@dimen/padding_large"
+            android:layout_marginTop="@dimen/padding_small"
+            android:gravity="center"
+            android:text="@string/handheld_note" />
+
+        <com.kdt.mcgui.MineButton
             android:id="@+id/modded_profile_fabric"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
