@@ -165,7 +165,9 @@ public final class ProfileMods {
     }
 
     public static void addArguments(MinecraftProfile profile, List<String> args) throws IOException {
-        if (profile.lastVersionId == null || !FABRIC.matcher(profile.lastVersionId).matches()) return;
+        if (profile.lastVersionId == null) return;
+        Matcher fabric = FABRIC.matcher(profile.lastVersionId);
+        if (!fabric.matches()) return;
         if (isolated(profile)) {
             args.add("-Dfabric.modsFolder=" + new File(storage(), "empty").getAbsolutePath());
         } else {
@@ -176,7 +178,10 @@ public final class ProfileMods {
         }
         List<String> paths = new ArrayList<>();
         if (Boolean.TRUE.equals(profile.controllerSupport) && profile.controllerJars != null) {
-            for (String name : profile.controllerJars) paths.add(artifactPath(name, "Controlify"));
+            for (String name : profile.controllerJars) {
+                File jar = new File(artifactPath(name, "Controlify"));
+                paths.add(ControlifyMerchantFix.forLaunch(fabric.group(2), jar).getAbsolutePath());
+            }
         }
         if (Boolean.TRUE.equals(profile.sodiumSupport) && profile.sodiumJar != null) {
             paths.add(artifactPath(profile.sodiumJar, "Sodium"));

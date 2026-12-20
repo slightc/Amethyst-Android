@@ -126,13 +126,17 @@ public final class HandheldPack {
     }
 
     static boolean matches(File file, Release mod) throws IOException {
+        return matchesSha512(file, mod.sha512);
+    }
+
+    static boolean matchesSha512(File file, String expected) throws IOException {
         if (!file.isFile()) return false;
         try (FileInputStream input = new FileInputStream(file)) {
             MessageDigest digest = MessageDigest.getInstance("SHA-512");
             byte[] buffer = new byte[65536];
             int count;
             while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
-            return mod.sha512.equals(String.format(Locale.ROOT, "%0128x", new BigInteger(1, digest.digest())));
+            return expected.equals(String.format(Locale.ROOT, "%0128x", new BigInteger(1, digest.digest())));
         } catch (NoSuchAlgorithmException e) {
             throw new IOException(e);
         }
