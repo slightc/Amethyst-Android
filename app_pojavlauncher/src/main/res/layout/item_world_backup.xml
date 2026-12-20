@@ -1,0 +1,27 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:background="@drawable/backup_row" android:gravity="center_vertical" android:paddingStart="10dp" android:paddingEnd="6dp"
+    android:minHeight="60dp" android:baselineAligned="false">
+    <ImageView android:layout_width="32dp" android:layout_height="32dp"
+        android:layout_marginEnd="6dp" android:src="@drawable/ic_file"
+        android:importantForAccessibility="no"/>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:orientation="vertical" android:paddingTop="6dp" android:paddingBottom="6dp"
+        android:layout_marginEnd="10dp">
+        <TextView android:id="@+id/backup_filename" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textSize="15sp" android:fontFamily="sans-serif-medium"
+            android:singleLine="true" android:ellipsize="middle" android:textColor="#FAF8FF"/>
+        <TextView android:id="@+id/backup_detail" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textSize="12sp"
+            android:textColor="#C1BACB"/>
+    </LinearLayout>
+    <Button android:id="@+id/backup_restore_action" android:layout_width="wrap_content"
+        android:layout_height="48dp" android:background="@drawable/backup_action" android:stateListAnimator="@null"
+        android:minWidth="60dp" android:paddingStart="10dp" android:paddingEnd="10dp"
+        android:text="@string/backup_restore_short" android:textAllCaps="false" android:textSize="14sp"
+        android:textColor="#EBDFFF"/>
+    <ImageButton android:id="@+id/backup_more" android:layout_width="48dp" android:layout_height="48dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:src="@drawable/backup_more" android:tint="#D4CBDD"
+        android:contentDescription="@string/backup_more"/>
+</LinearLayout>
