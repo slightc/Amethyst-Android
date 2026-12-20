@@ -3,7 +3,6 @@ package net.kdt.pojavlaunch.backup;
 import java.io.*;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
-import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.zip.*;
 
@@ -12,6 +11,10 @@ final class WorldBackups {
     static final class Busy extends IOException {}
     static final class Conflict extends IOException {}
     static final class NoSpace extends IOException {}
+
+    interface Progress {
+        void unpacked(int percent);
+    }
 
     interface LockProbe {
         boolean isOpen(File lock) throws IOException;
@@ -123,8 +126,25 @@ final class WorldBackups {
         }
     }
 
+    // Optional Java Edition thumbnail. Never inflate an arbitrary ZIP entry into memory.
+    byte[] icon(World world) throws IOException {
+        try (ZipFile zip = new ZipFile(checked(world.backup))) {
+            ZipEntry icon = zip.getEntry((world.folder == null ? "" : world.folder + "/") + "icon.png");
+            if (icon == null || icon.getSize() <= 0 || icon.getSize() > 256 * 1024) return null;
+            byte[] bytes = new byte[(int) icon.getSize()];
+            try (DataInputStream in = new DataInputStream(zip.getInputStream(icon))) {
+                in.readFully(bytes);
+            }
+            return bytes;
+        }
+    }
+
     boolean editing(World world) throws IOException {
         return world.exists && probe.isOpen(child(child(saves, world.folder), "session.lock"));
+    }
+
+    boolean taken(String name) {
+        return new File(saves, name).exists();
     }
 
     static boolean validName(String name) {
@@ -133,7 +153,11 @@ final class WorldBackups {
     }
 
     // null copyName means restore. A flat archive has no authoritative restore target.
-    File install(World world, String copyName) throws IOException {
+    void install(World world, String copyName) throws IOException {
+        install(world, copyName, percent -> {});
+    }
+
+    void install(World world, String copyName, Progress progress) throws IOException {
         boolean restore = copyName == null;
         if (restore ? world.folder == null : !validName(copyName)) throw new Conflict();
         child(game, "saves");
@@ -148,7 +172,7 @@ final class WorldBackups {
             try (ZipFile zip = new ZipFile(checked(world.backup))) {
                 String prefix = root(zip);
                 if (!prefix.equals(world.folder == null ? "" : world.folder + "/")) throw new Conflict();
-                extract(zip, prefix, stage);
+                extract(zip, prefix, stage, progress);
             }
             File level = new File(stage, "level.dat");
             LevelData data;
@@ -158,40 +182,57 @@ final class WorldBackups {
             if (!world.name.equals(data.name)) throw new Conflict();
             if (!restore) data.writeCopy(level, copyName);
 
-            if (replace) return replace(stage, target);
-            if (target.exists() || !stage.renameTo(target)) throw new Conflict();
-            return null;
+            if (replace) {
+                replace(stage, target);
+            } else if (target.exists() || !stage.renameTo(target)) {
+                throw new Conflict();
+            }
         } finally {
             cleanup(stage);
         }
     }
 
-    private File replace(File stage, File target) throws IOException {
+    private void replace(File stage, File target) throws IOException {
         if (!child(saves, target.getName()).isDirectory() || !child(target, "level.dat").isFile()) throw new Conflict();
         File session = child(target, "session.lock");
         // HotSpot runs in the Android process. A second POSIX lock in this PID
         // cannot tell us whether Minecraft already holds the file.
         if (probe.isOpen(session)) throw new Busy();
-        File old = new File(game, ".previous-" + UUID.randomUUID());
-        File snapshot;
+        // Move the old directory aside only for the commit. Do not create a ZIP or undo history.
+        File swap = new File(game, ".replacing-" + UUID.randomUUID());
+        File old = new File(swap, target.getName());
+        boolean installed = false;
         try (RandomAccessFile handle = new RandomAccessFile(session, "rw");
              FileLock lock = handle.getChannel().tryLock()) {
             if (lock == null) throw new Busy();
-            snapshot = snapshot(target);
+            checkTree(target, 0);
+            if (!swap.mkdir()) throw new IOException("Cannot prepare world replacement");
             if (!target.renameTo(old)) throw new IOException("Cannot move old world");
-            if (!stage.renameTo(target)) {
-                if (!old.renameTo(target)) throw new IOException("Original retained at " + old);
+            if (target.exists() || !stage.renameTo(target)) {
+                if (target.exists() || !old.renameTo(target)) throw new IOException("Original retained at " + old);
                 throw new IOException("Cannot install world");
             }
+            installed = true;
         } catch (OverlappingFileLockException e) {
             throw new Busy();
+        } finally {
+            // A failed rollback must leave the original accessible for manual recovery.
+            if (installed) cleanup(old);
+            swap.delete(); // Only succeeds for an empty container.
         }
-        cleanup(old);
-        return snapshot;
     }
 
-    private void extract(ZipFile zip, String prefix, File stage) throws IOException {
-        long remaining = stage.getUsableSpace() - 16L * 1024 * 1024;
+    private void extract(ZipFile zip, String prefix, File stage, Progress progress) throws IOException {
+        long available = stage.getUsableSpace() - 16L * 1024 * 1024;
+        long total = 0, copied = 0;
+        int last = -1;
+        Enumeration<? extends ZipEntry> sizes = zip.entries();
+        while (sizes.hasMoreElements()) {
+            ZipEntry entry = sizes.nextElement();
+            if (entry.isDirectory() || entry.getName().equalsIgnoreCase(prefix + "session.lock")) continue;
+            if (entry.getSize() < 0 || entry.getSize() > available - total) throw new NoSpace();
+            total += entry.getSize();
+        }
         Enumeration<? extends ZipEntry> entries = zip.entries();
         while (entries.hasMoreElements()) {
             ZipEntry entry = entries.nextElement();
@@ -208,8 +249,6 @@ final class WorldBackups {
                 mkdir(file);
                 continue;
             }
-            if (entry.getSize() < 0 || entry.getSize() > remaining) throw new NoSpace();
-            remaining -= entry.getSize();
             mkdir(file.getParentFile());
             if (!file.createNewFile()) throw new IOException("Duplicate ZIP entry");
             CRC32 crc = new CRC32();
@@ -220,53 +259,23 @@ final class WorldBackups {
                     if ((left -= n) < 0) throw new ZipException("Size mismatch");
                     crc.update(buffer, 0, n);
                     out.write(buffer, 0, n);
+                    copied += n;
+                    int percent = (int) (100.0 * copied / total);
+                    if (percent != last) progress.unpacked(last = percent);
                 }
                 if (left != 0 || crc.getValue() != entry.getCrc()) throw new ZipException("Corrupt ZIP entry");
             }
         }
     }
 
-    private File snapshot(File target) throws IOException {
-        child(game, "backups");
-        File temp = File.createTempFile("snapshot-", ".tmp", backups);
-        try {
-            try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(temp)))) {
-                zip.setLevel(Deflater.BEST_SPEED);
-                addDirectory(zip, target, target.getName() + "/", 0);
-            }
-            // Never retire the original if the safety ZIP cannot be read by this manager.
-            try (ZipFile check = new ZipFile(temp)) {
-                if (!root(check).equals(target.getName() + "/")) throw new IOException("Invalid snapshot");
-            }
-            String stamp = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(new Date());
-            String stem = stamp + "_before-restore_" + target.getName();
-            File dest = new File(backups, stem + ".zip");
-            for (int i = 2; dest.exists(); i++) dest = new File(backups, stem + "-" + i + ".zip");
-            if (!temp.renameTo(dest)) throw new IOException("Cannot save snapshot");
-            return dest;
-        } finally {
-            temp.delete();
-        }
-    }
-
-    private void addDirectory(ZipOutputStream zip, File dir, String path, int depth) throws IOException {
+    // Refuse to retire a tree containing links or inaccessible directories.
+    private static void checkTree(File dir, int depth) throws IOException {
         File[] files = dir.listFiles();
         if (files == null || depth >= 96) throw new IOException("Unreadable world directory");
-        for (File f : files) {
-            if (depth == 0 && f.getName().equalsIgnoreCase("session.lock")) continue;
-            child(dir, f.getName());
-            String name = path + f.getName();
-            if (f.isDirectory()) {
-                addDirectory(zip, f, name + "/", depth + 1);
-            } else {
-                if (!f.isFile()) throw new IOException("Unreadable save file");
-                zip.putNextEntry(new ZipEntry(name));
-                try (InputStream in = new FileInputStream(f)) {
-                    int n;
-                    while ((n = in.read(buffer)) != -1) zip.write(buffer, 0, n);
-                }
-                zip.closeEntry();
-            }
+        for (File file : files) {
+            child(dir, file.getName());
+            if (file.isDirectory()) checkTree(file, depth + 1);
+            else if (!file.isFile()) throw new IOException("Unreadable save file");
         }
     }
 

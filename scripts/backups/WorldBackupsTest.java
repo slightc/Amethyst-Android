@@ -76,7 +76,13 @@ public class WorldBackupsTest {
         Backup item = zip(store, "misleading-other-world.ZIP", "Actual/", null);
         World world = store.inspect(item);
         check(world.folder.equals("Actual") && world.name.equals("天空 🌍") && !world.exists, "ZIP metadata");
-        check(store.install(world, null) == null, "recreate missing world");
+        check(store.icon(world) == null, "missing preview is optional");
+        List<Integer> progress = new ArrayList<>();
+        store.install(world, null, progress::add);
+        check(!progress.isEmpty() && progress.get(progress.size() - 1) == 100, "extraction progress");
+        for (int i = 1; i < progress.size(); i++)
+            check(progress.get(i) > progress.get(i - 1), "increasing progress");
+        check(store.list().size() == 1, "no ZIP on recreate");
         Path original = game.toPath().resolve("saves/Actual");
         check(!Files.exists(original.resolve("session.lock")), "stale lock skipped");
         fails(Conflict.class, () -> store.install(world, null));
@@ -98,14 +104,31 @@ public class WorldBackupsTest {
             fails(Busy.class, () -> store.install(replace, null));
         }
         check(Files.exists(unique), "occupied world intact");
-        File snapshot = store.install(replace, null);
-        check(snapshot.isFile() && !Files.exists(unique), "replacement does not merge");
-        try (ZipFile saved = new ZipFile(snapshot)) {
-            check(saved.getEntry("Actual/session.lock") == null, "snapshot excludes lock");
+        Backup legacy = zip(store, "2026-12-01_09-30-00_before-restore_Actual.zip", "Actual/", null);
+        byte[] before = Files.readAllBytes(item.file.toPath());
+        byte[] existing = Files.readAllBytes(legacy.file.toPath());
+        for (int repeat = 0; repeat < 3; repeat++) {
+            store.install(replace, null);
+            check(!Files.exists(unique), "replacement does not merge");
+            check(!Files.exists(original.resolve("session.lock")), "no lock carried over");
+            check(store.backups.list().length == 2, "no extra files after repeated restores");
+            check(Arrays.equals(before, Files.readAllBytes(item.file.toPath())), "selected ZIP unchanged");
+            check(Arrays.equals(existing, Files.readAllBytes(legacy.file.toPath())), "legacy ZIP unchanged");
+            check(game.list().length == 2, "no saved rollback or temporary directories");
+            Files.write(unique, "keep me".getBytes(UTF_8));
         }
-        World previous = store.inspect(new Backup(snapshot));
-        store.install(previous, null);
-        check(Arrays.equals(Files.readAllBytes(unique), "keep me".getBytes(UTF_8)), "rollback using generated ZIP");
+
+        // Force failure between the two renames by moving the verified stage out of reach.
+        File hidden = new File(game, "interrupted");
+        WorldBackups interrupted = new WorldBackups(game, lock -> {
+            File[] stages = game.listFiles(f -> f.getName().startsWith(".world-"));
+            check(stages.length == 1 && stages[0].renameTo(hidden), "simulate failed publish");
+            return false;
+        });
+        fails(IOException.class, () -> interrupted.install(replace, null));
+        check(Arrays.equals(Files.readAllBytes(unique), "keep me".getBytes(UTF_8)), "rollback restores original");
+        check(store.backups.list().length == 2, "rollback creates no ZIP");
+        check(hidden.renameTo(new File(args[0], "failed-stage")), "discard test fixture");
 
         Backup flat = zip(store, "flat.zip", "", null);
         World unnamed = store.inspect(flat);
@@ -148,11 +171,14 @@ public class WorldBackupsTest {
         fails(IOException.class, () -> store.delete(new Backup(symlink)));
         check(Files.exists(unique), "external link not followed");
         Files.delete(symlink.toPath());
+        Backup preview = zip(store, "preview.zip", "Actual/", "Actual/icon.png");
+        check(Arrays.equals(store.icon(store.inspect(preview)), new byte[]{2}), "read selected thumbnail");
+        check(store.taken("Actual") && !store.taken("Other World"), "copy name collision");
         Backup multi = zip(store, "multi.zip", "Actual/", "Second/level.dat");
         fails(IOException.class, () -> store.inspect(multi));
         Files.createSymbolicLink(original.resolve("link"), copy);
         fails(IOException.class, () -> store.install(replace, null));
-        check(Files.exists(unique), "snapshot failure leaves old world");
+        check(Files.exists(unique), "preflight failure leaves old world");
         Files.delete(original.resolve("link"));
         File broken = new File(store.backups, "broken.zip");
         Files.write(broken.toPath(), new byte[]{1, 2, 3});

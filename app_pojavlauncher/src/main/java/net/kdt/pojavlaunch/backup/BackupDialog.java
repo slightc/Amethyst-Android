@@ -2,22 +2,37 @@ package net.kdt.pojavlaunch.backup;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.KeyEvent;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.BaseAdapter;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.ListView;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.Toast;
 import android.content.DialogInterface;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
 import android.system.StructStat;
 import android.text.InputFilter;
-import android.text.TextUtils;
 import android.text.format.DateFormat;
 import android.text.format.Formatter;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import net.kdt.pojavlaunch.LwjglGlfwKeycode;
@@ -30,20 +45,22 @@ import org.lwjgl.glfw.CallbackBridge;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Date;
 import java.util.List;
 
 import static net.kdt.pojavlaunch.backup.WorldBackups.Backup;
 import static net.kdt.pojavlaunch.backup.WorldBackups.World;
 
-/** Android UI for the current game directory. Only one dialog is shown at a time. */
+/** Keep the list mounted while navigating, confirming and editing a copy name. */
 public final class BackupDialog {
     private final Activity activity;
     private final WorldBackups store;
 
     public static void show(Activity activity, File game) {
         try {
-            new BackupDialog(activity, game).list();
+            new BackupDialog(activity, game).openManager();
         } catch (IOException e) {
             Tools.showError(activity, e);
         }
@@ -88,21 +105,367 @@ public final class BackupDialog {
         return false;
     }
 
-    private AlertDialog.Builder dialog() {
-        return new AlertDialog.Builder(activity);
-    }
+    private final List<Backup> all = new ArrayList<>();
+    private final List<Backup> visible = new ArrayList<>();
+    private final Rows rows = new Rows();
+    private Dialog panel;
+    private ProgressBar progress;
+    private ScrollView inspector;
+    private EditText search;
+    private TextView summary, placeholder, notice, status;
+    private Button primary, secondary, delete, close;
+    private Backup selected;
+    private World world;
+    private boolean wide, busy, confirming;
+    private int request;
 
     private String text(int id, Object... args) {
         return activity.getString(id, args);
     }
 
+    private void openManager() {
+        panel = new Dialog(activity, android.R.style.Theme_Material_Dialog_NoActionBar) {
+            @Override public void onBackPressed() { back(); }
+        };
+        Window window = panel.getWindow();
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        panel.setContentView(R.layout.dialog_world_backups);
+        progress = panel.findViewById(R.id.backup_progress);
+        ListView list = panel.findViewById(R.id.backup_items);
+        list.setItemsCanFocus(true);
+        list.setAdapter(rows);
+        inspector = panel.findViewById(R.id.backup_inspector);
+        summary = panel.findViewById(R.id.backup_summary);
+        placeholder = panel.findViewById(R.id.backup_placeholder);
+        notice = panel.findViewById(R.id.backup_notice);
+        status = panel.findViewById(R.id.backup_status);
+        primary = panel.findViewById(R.id.backup_primary);
+        secondary = panel.findViewById(R.id.backup_secondary);
+        delete = panel.findViewById(R.id.backup_delete_action);
+        close = panel.findViewById(R.id.backup_close);
+        close.setOnClickListener(v -> back());
+        panel.findViewById(R.id.backup_folder).setOnClickListener(v -> {
+            if (busy) return;
+            try {
+                Tools.openPath(activity, store.backups, false);
+                panel.dismiss();
+            } catch (RuntimeException e) {
+                Tools.showError(activity, e);
+            }
+        });
+        search = panel.findViewById(R.id.backup_filter);
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            public void afterTextChanged(Editable s) { filter(); }
+        });
+        panel.findViewById(R.id.backup_search_toggle).setOnClickListener(v -> {
+            if (!busy) toggleSearch(search.getVisibility() != View.VISIBLE);
+        });
+        panel.setOnKeyListener((dialog, key, e) -> {
+            if (key != KeyEvent.KEYCODE_ESCAPE && key != KeyEvent.KEYCODE_BUTTON_B) return false;
+            if (e.getAction() == KeyEvent.ACTION_UP) back();
+            return true;
+        });
+        float scale = activity.getResources().getDisplayMetrics().density;
+        int width = Math.min(860, activity.getResources().getConfiguration().screenWidthDp - 24);
+        int height = Math.min(540, activity.getResources().getConfiguration().screenHeightDp - 24);
+        wide = width >= 620;
+        panel.show();
+        window.setLayout((int) (width * scale), (int) (height * scale));
+        run(R.string.backup_reading, store::list, items -> {
+            all.addAll(items);
+            filter();
+        });
+    }
+
+    private void toggleSearch(boolean on) {
+        panel.findViewById(R.id.backup_heading).setVisibility(on ? View.GONE : View.VISIBLE);
+        summary.setVisibility(on ? View.GONE : View.VISIBLE);
+        search.setVisibility(on ? View.VISIBLE : View.GONE);
+        ImageView toggle = panel.findViewById(R.id.backup_search_toggle);
+        toggle.setImageResource(on ? android.R.drawable.ic_menu_close_clear_cancel : android.R.drawable.ic_menu_search);
+        toggle.setContentDescription(text(on ? R.string.backup_close : R.string.backup_search));
+        InputMethodManager keyboard = (InputMethodManager) activity.getSystemService(Activity.INPUT_METHOD_SERVICE);
+        if (on) {
+            if (!wide) clearDetails();
+            search.requestFocus();
+            if (keyboard != null) keyboard.showSoftInput(search, 0);
+        } else {
+            if (keyboard != null) keyboard.hideSoftInputFromWindow(search.getWindowToken(), 0);
+            search.setText("");
+        }
+    }
+
+    private void back() {
+        if (busy) return;
+        if (confirming) actions();
+        else if (!wide && selected != null) clearDetails();
+        else if (search.getVisibility() == View.VISIBLE) toggleSearch(false);
+        else panel.dismiss();
+    }
+
+    private void clearDetails() {
+        request++;
+        selected = null;
+        world = null;
+        confirming = false;
+        inspector.setVisibility(View.GONE);
+        panel.findViewById(R.id.backup_browser).setVisibility(View.VISIBLE);
+        close.setText(R.string.backup_close);
+        rows.notifyDataSetChanged();
+    }
+
+    private void filter() {
+        filter(0);
+    }
+
+    private void filter(int preferred) {
+        String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        visible.clear();
+        long total = 0;
+        for (Backup item : all) {
+            total += item.size;
+            if (item.file.getName().toLowerCase(Locale.ROOT).contains(query)) visible.add(item);
+        }
+        summary.setText(text(R.string.backup_count, all.size(), Formatter.formatFileSize(activity, total)));
+        placeholder.setText(all.isEmpty() ? R.string.backup_empty : R.string.backup_no_results);
+        placeholder.setVisibility(visible.isEmpty() ? View.VISIBLE : View.GONE);
+        if (!visible.contains(selected)) {
+            clearDetails();
+            if (wide && !visible.isEmpty()) select(visible.get(Math.min(preferred, visible.size() - 1)), false);
+        }
+        rows.notifyDataSetChanged();
+    }
+
+    private String details(Backup item) {
+        Date time = new Date(item.modified);
+        return DateFormat.getDateFormat(activity).format(time) + "  " + DateFormat.format("HH:mm:ss", time)
+                + "  ·  " + Formatter.formatFileSize(activity, item.size);
+    }
+
+    private final class Rows extends BaseAdapter {
+        @Override public int getCount() { return visible.size(); }
+        @Override public Backup getItem(int position) { return visible.get(position); }
+        @Override public long getItemId(int position) { return position; }
+        @Override public View getView(int pos, View recycled, ViewGroup parent) {
+            View row = recycled != null ? recycled : activity.getLayoutInflater()
+                    .inflate(R.layout.item_world_backup, parent, false);
+            Backup item = getItem(pos);
+            TextView title = row.findViewById(R.id.backup_filename);
+            TextView detail = row.findViewById(R.id.backup_detail);
+            String file = item.file.getName();
+            String name = file.substring(0, file.length() - 4)
+                    .replaceFirst("^\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}_", "");
+            title.setText(name.isEmpty() ? file : name);
+            detail.setText(details(item));
+            row.setActivated(selected == item);
+            row.setFocusable(true);
+            row.setOnClickListener(v -> select(item, false));
+            View restore = row.findViewById(R.id.backup_restore_action);
+            restore.setContentDescription(text(R.string.backup_restore) + " · " + file);
+            restore.setOnClickListener(v -> select(item, true));
+            View more = row.findViewById(R.id.backup_more);
+            more.setVisibility(wide ? View.GONE : View.VISIBLE);
+            more.setContentDescription(text(R.string.backup_more) + " · " + file);
+            more.setOnClickListener(v -> select(item, false));
+            return row;
+        }
+    }
+
+    // A late preview must never replace the current selection or its action callbacks.
+    private void select(Backup item, boolean restore) {
+        if (busy) return;
+        if (search.hasFocus()) {
+            InputMethodManager keyboard = (InputMethodManager) activity.getSystemService(Activity.INPUT_METHOD_SERVICE);
+            if (keyboard != null && (!wide || restore)) keyboard.hideSoftInputFromWindow(search.getWindowToken(), 0);
+        }
+        int ticket = ++request;
+        selected = item;
+        world = null;
+        confirming = false;
+        rows.notifyDataSetChanged();
+        if (!wide) panel.findViewById(R.id.backup_browser).setVisibility(View.GONE);
+        inspector.setVisibility(View.VISIBLE);
+        inspector.scrollTo(0, 0);
+        close.setText(wide ? R.string.backup_close : R.string.backup_back);
+        TextView title = panel.findViewById(R.id.backup_world);
+        TextView path = panel.findViewById(R.id.backup_path);
+        ImageView icon = panel.findViewById(R.id.backup_icon);
+        title.setText(R.string.backup_reading);
+        path.setVisibility(View.VISIBLE);
+        path.setText(item.file.getName());
+        icon.setImageResource(R.drawable.ic_file);
+        primary.setVisibility(View.GONE);
+        secondary.setVisibility(View.GONE);
+        delete.setVisibility(View.GONE);
+        notice.setVisibility(View.GONE);
+        PojavApplication.sExecutorService.execute(() -> {
+            World info = null;
+            Bitmap image = null;
+            try {
+                info = store.inspect(item);
+                byte[] bytes = store.icon(info);
+                if (bytes != null) {
+                    BitmapFactory.Options opts = new BitmapFactory.Options();
+                    opts.inJustDecodeBounds = true;
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
+                    if (opts.outWidth == 64 && opts.outHeight == 64) {
+                        image = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                Log.w("WorldBackups", "Cannot read backup preview", e);
+            }
+            World result = info;
+            Bitmap bitmap = image;
+            activity.runOnUiThread(() -> {
+                if (!alive() || ticket != request) return;
+                world = result;
+                if (bitmap != null) icon.setImageBitmap(bitmap);
+                title.setText(world == null ? item.file.getName() : world.name);
+                path.setText((world == null ? "" : item.file.getName() + "\n") + details(item)
+                        + (world != null && world.folder != null ? "\nsaves/" + world.folder : ""));
+                actions();
+                if (restore && world != null && world.folder != null) confirmRestore();
+            });
+        });
+    }
+
+    private void actions() {
+        confirming = false;
+        inspector.scrollTo(0, 0);
+        close.setText(wide ? R.string.backup_close : R.string.backup_back);
+        panel.findViewById(R.id.backup_path).setVisibility(View.VISIBLE);
+        primary.setTextColor(0xFFEBDFFF);
+        boolean valid = world != null;
+        boolean canRestore = valid && world.folder != null;
+        notice.setVisibility(canRestore ? View.GONE : View.VISIBLE);
+        notice.setText(valid ? R.string.backup_flat : R.string.backup_invalid);
+        primary.setVisibility(valid ? View.VISIBLE : View.GONE);
+        primary.setText(canRestore ? R.string.backup_restore : R.string.backup_copy);
+        primary.setOnClickListener(v -> { if (canRestore) confirmRestore(); else copy(world); });
+        secondary.setVisibility(canRestore ? View.VISIBLE : View.GONE);
+        secondary.setText(R.string.backup_copy);
+        secondary.setOnClickListener(v -> copy(world));
+        delete.setVisibility(View.VISIBLE);
+        delete.setOnClickListener(v -> {
+            Backup item = selected;
+            confirm(text(R.string.backup_confirm_delete, item.file.getName()), R.string.backup_delete_forever,
+                    () -> remove(item));
+        });
+    }
+
+    private void confirm(String message, int label, Runnable apply) {
+        confirming = true;
+        inspector.scrollTo(0, 0);
+        close.setText(R.string.backup_back);
+        notice.setVisibility(View.VISIBLE);
+        panel.findViewById(R.id.backup_path).setVisibility(View.GONE);
+        primary.setTextColor(label == R.string.backup_restore ? 0xFFEBDFFF : 0xFFFFB6AE);
+        notice.setText(message);
+        primary.setVisibility(View.VISIBLE);
+        primary.setText(label);
+        primary.setOnClickListener(v -> apply.run());
+        secondary.setVisibility(View.VISIBLE);
+        secondary.setText(android.R.string.cancel);
+        secondary.setOnClickListener(v -> actions());
+        delete.setVisibility(View.GONE);
+        if (!secondary.isInTouchMode()) secondary.requestFocus();
+    }
+
+    private void confirmRestore() {
+        World target = world;
+        run(R.string.backup_reading, () -> store.editing(target), editing -> {
+            int message = !target.exists ? R.string.backup_recreate
+                    : editing ? R.string.backup_exit_restore : R.string.backup_replace;
+            confirm(text(message, target.backup.file.getName(), target.folder),
+                    target.exists ? R.string.backup_overwrite : R.string.backup_restore, () -> {
+                        if (editing && activity instanceof MainActivity) {
+                            CallbackBridge.sendKeyPress(LwjglGlfwKeycode.GLFW_KEY_ESCAPE);
+                        }
+                        install(target, null, editing);
+                    });
+        });
+    }
+
+    private void copy(World source) {
+        EditText name = new EditText(activity);
+        name.setSingleLine();
+        name.setHint(R.string.backup_name);
+        name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(64)});
+        name.setText(text(R.string.backup_copy_name, source.name));
+        name.selectAll();
+        FrameLayout content = new FrameLayout(activity);
+        int padding = (int) (20 * activity.getResources().getDisplayMetrics().density);
+        content.setPadding(padding, 0, padding, 0);
+        content.addView(name);
+        AlertDialog prompt = new AlertDialog.Builder(activity).setTitle(R.string.backup_copy).setView(content)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNegativeButton(android.R.string.cancel, null).show();
+        prompt.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String value = name.getText().toString().trim();
+            if (!WorldBackups.validName(value)) {
+                name.setError(text(R.string.backup_name_error));
+                return;
+            }
+            if (store.taken(value)) {
+                name.setError(text(R.string.backup_taken));
+                return;
+            }
+            prompt.dismiss();
+            install(source, value, false);
+        });
+    }
+
+    private void install(World target, String name, boolean waitForEditor) {
+        run(name == null ? R.string.backup_restoring : R.string.backup_creating, () -> {
+            if (waitForEditor) {
+                for (int i = 0; i < 40 && store.editing(target); i++) Thread.sleep(100);
+                if (store.editing(target)) throw new WorldBackups.Busy();
+            }
+            store.install(target, name, percent -> activity.runOnUiThread(() -> {
+                if (!alive()) return;
+                if (percent == 100) {
+                    progress.setIndeterminate(true);
+                    status.setText(R.string.backup_finishing);
+                } else {
+                    progress.setIndeterminate(false);
+                    progress.setProgress(percent);
+                    status.setText(text(R.string.backup_progress_label, percent));
+                }
+            }));
+            return name == null ? target.folder : name;
+        }, folder -> {
+            panel.dismiss();
+            String title = text(name == null ? R.string.backup_restored : R.string.backup_created);
+            Toast.makeText(activity, title + "\n" + text(R.string.backup_done, folder), Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private void remove(Backup item) {
+        int index = visible.indexOf(item);
+        run(R.string.backup_delete, () -> {
+            store.delete(item);
+            return item;
+        }, removed -> {
+            all.remove(removed);
+            filter(Math.max(index, 0));
+            Toast.makeText(activity, R.string.backup_deleted, Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    private boolean alive() {
+        return !activity.isDestroyed() && !activity.isFinishing() && panel.isShowing();
+    }
+
     private interface Work<T> { T run() throws Exception; }
     private interface Result<T> { void accept(T result); }
 
-    private <T> void run(int title, Work<T> work, Result<T> done) {
-        ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setIndeterminate(true);
-        AlertDialog progress = dialog().setTitle(title).setView(bar).setCancelable(false).show();
+    private <T> void run(int label, Work<T> work, Result<T> done) {
+        if (busy) return;
+        setBusy(true, label);
         PojavApplication.sExecutorService.execute(() -> {
             Runnable next;
             try {
@@ -114,11 +477,24 @@ public final class BackupDialog {
             }
             Runnable finish = next;
             activity.runOnUiThread(() -> {
-                if (activity.isDestroyed() || activity.isFinishing()) return;
-                progress.dismiss();
+                if (!alive()) return;
+                setBusy(false, label);
                 finish.run();
             });
         });
+    }
+
+    private void setBusy(boolean running, int label) {
+        busy = running;
+        panel.setCancelable(!running);
+        panel.setCanceledOnTouchOutside(!running);
+        for (View v : new View[]{primary, secondary, delete, close, search,
+                panel.findViewById(R.id.backup_folder), panel.findViewById(R.id.backup_search_toggle)}) {
+            v.setEnabled(!running);
+        }
+        progress.setIndeterminate(true);
+        progress.setVisibility(running ? View.VISIBLE : View.INVISIBLE);
+        status.setText(running ? text(label) : "");
     }
 
     private void error(Exception e) {
@@ -126,143 +502,12 @@ public final class BackupDialog {
                 : e instanceof WorldBackups.Conflict ? R.string.backup_conflict
                 : e instanceof WorldBackups.NoSpace ? R.string.backup_space
                 : R.string.backup_failed;
-        dialog().setTitle(message).setMessage(e.getMessage())
-                .setNeutralButton(R.string.backup_open, (d, i) -> open())
-                .setPositiveButton(R.string.backup_list, (d, i) -> list()).show();
-    }
-
-    private void open() {
-        try {
-            Tools.openPath(activity, store.backups, false);
-        } catch (RuntimeException e) {
-            Tools.showError(activity, e);
-        }
-    }
-
-    private void list() {
-        run(R.string.backup_reading, store::list, this::showList);
-    }
-
-    private void showList(List<Backup> items) {
-        AlertDialog.Builder builder = dialog().setTitle(R.string.backup_list)
-                .setNeutralButton(R.string.backup_open, (d, i) -> open())
-                .setNegativeButton(android.R.string.cancel, null);
-        if (items.isEmpty()) {
-            builder.setMessage(R.string.backup_empty);
-        } else {
-            builder.setAdapter(new ArrayAdapter<Backup>(activity, android.R.layout.simple_list_item_2,
-                    android.R.id.text1, items) {
-                @Override public View getView(int pos, View recycled, ViewGroup parent) {
-                    View row = super.getView(pos, recycled, parent);
-                    Backup item = getItem(pos);
-                    TextView title = row.findViewById(android.R.id.text1);
-                    title.setSingleLine();
-                    title.setTextSize(16);
-                    title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-                    title.setText(item.file.getName());
-                    Date time = new Date(item.modified);
-                    TextView detail = row.findViewById(android.R.id.text2);
-                    detail.setText(DateFormat.getDateFormat(activity).format(time) + "  "
-                            + DateFormat.getTimeFormat(activity).format(time) + "   ·   "
-                            + Formatter.formatFileSize(activity, item.size));
-                    return row;
-                }
-            }, (d, i) -> inspect(items.get(i)));
-        }
-        builder.show();
-    }
-
-    private void inspect(Backup item) {
-        run(R.string.backup_reading, () -> {
-            try {
-                return store.inspect(item);
-            } catch (IOException | IllegalArgumentException e) {
-                Log.w("WorldBackups", "Unreadable backup", e);
-                return null;
-            }
-        }, world -> {
-            AlertDialog.Builder builder = dialog().setOnCancelListener(d -> list());
-            if (world == null) {
-                builder.setTitle(item.file.getName()).setMessage(R.string.backup_invalid)
-                        .setNeutralButton(R.string.backup_delete, (d, i) -> delete(item))
-                        .setNegativeButton(android.R.string.cancel, (d, i) -> list()).show();
-                return;
-            }
-            String[] choices = world.folder == null
-                    ? new String[]{text(R.string.backup_copy), text(R.string.backup_delete)}
-                    : new String[]{text(R.string.backup_restore), text(R.string.backup_copy), text(R.string.backup_delete)};
-            builder.setTitle(world.name).setItems(choices, (d, i) -> {
-                int action = world.folder == null ? i + 1 : i;
-                if (action == 0) confirmRestore(world);
-                else if (action == 1) copy(world);
-                else delete(item);
-            }).show();
-        });
-    }
-
-    private void confirmRestore(World world) {
-        run(R.string.backup_reading, () -> store.editing(world), editing -> {
-            int message = !world.exists ? R.string.backup_recreate
-                    : editing ? R.string.backup_exit_restore : R.string.backup_replace;
-            dialog().setTitle(R.string.backup_restore)
-                    .setMessage(text(message, world.backup.file.getName(), world.folder))
-                    .setNegativeButton(android.R.string.cancel, (d, i) -> list())
-                    .setOnCancelListener(d -> list())
-                    .setPositiveButton(R.string.backup_restore, (d, i) -> {
-                        if (editing && activity instanceof MainActivity) {
-                            CallbackBridge.sendKeyPress(LwjglGlfwKeycode.GLFW_KEY_ESCAPE);
-                        }
-                        install(world, null, editing);
-                    }).show();
-        });
-    }
-
-    private void copy(World world) {
-        EditText name = new EditText(activity);
-        name.setSingleLine();
-        name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(64)});
-        name.setText(text(R.string.backup_copy_name, world.name));
-        name.selectAll();
-        FrameLayout content = new FrameLayout(activity);
-        int padding = (int) (20 * activity.getResources().getDisplayMetrics().density);
-        content.setPadding(padding, 0, padding, 0);
-        content.addView(name);
-        AlertDialog prompt = dialog().setTitle(R.string.backup_copy).setView(content)
+        if (selected != null) actions();
+        new AlertDialog.Builder(activity).setTitle(message).setMessage(e.getMessage())
                 .setPositiveButton(android.R.string.ok, null)
-                .setNegativeButton(android.R.string.cancel, (d, i) -> list())
-                .setOnCancelListener(d -> list()).show();
-        prompt.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String value = name.getText().toString().trim();
-            if (!WorldBackups.validName(value)) {
-                name.setError(text(R.string.backup_name_error));
-                return;
-            }
-            prompt.dismiss();
-            install(world, value, false);
-        });
-    }
-
-    private void install(World world, String name, boolean waitForEditor) {
-        run(name == null ? R.string.backup_restoring : R.string.backup_creating, () -> {
-            if (waitForEditor) {
-                for (int i = 0; i < 40 && store.editing(world); i++) Thread.sleep(100);
-                if (store.editing(world)) throw new WorldBackups.Busy();
-            }
-            return store.install(world, name);
-        }, snapshot -> {
-            String message = text(R.string.backup_done, name == null ? world.folder : name);
-            if (snapshot != null) message += "\n\n" + text(R.string.backup_saved, snapshot.getName());
-            dialog().setTitle(name == null ? R.string.backup_restored : R.string.backup_created)
-                    .setMessage(message).setPositiveButton(android.R.string.ok, null).show();
-        });
-    }
-
-    private void delete(Backup item) {
-        dialog().setTitle(R.string.backup_delete).setMessage(text(R.string.backup_confirm_delete, item.file.getName()))
-                .setOnCancelListener(d -> list())
-                .setNegativeButton(android.R.string.cancel, (d, i) -> list())
-                .setPositiveButton(R.string.backup_delete, (d, i) ->
-                        run(R.string.backup_delete, () -> { store.delete(item); return null; }, ignored -> list()))
-                .show();
+                .setNeutralButton(R.string.backup_list, (d, i) -> {
+                    panel.dismiss();
+                    show(activity, store.backups.getParentFile());
+                }).show();
     }
 }

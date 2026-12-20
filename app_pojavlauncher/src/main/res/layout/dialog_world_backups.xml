@@ -1,0 +1,78 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical" android:background="@drawable/backup_panel"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="56dp" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="6dp">
+        <TextView android:id="@+id/backup_heading" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/backup_list" android:textColor="#FAF8FF"
+            android:textSize="19sp" android:fontFamily="sans-serif-medium"/>
+        <TextView android:id="@+id/backup_summary" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_marginStart="12dp" android:layout_height="wrap_content" android:textSize="13sp"
+            android:textColor="#CBC3D6"/>
+        <EditText android:id="@+id/backup_filter" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="48dp" android:inputType="text" android:imeOptions="actionSearch"
+            android:singleLine="true" android:textSize="16sp" android:textColor="#FAF8FF"
+            android:textColorHint="#CBC3D6" android:hint="@string/backup_search" android:visibility="gone"/>
+        <ImageButton android:id="@+id/backup_search_toggle" android:layout_width="48dp" android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_search" android:tint="#E6D5FF"
+            android:contentDescription="@string/backup_search"/>
+    </LinearLayout>
+    <ProgressBar android:id="@+id/backup_progress" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="3dp" android:indeterminate="true"
+        android:indeterminateTint="#D8B6FF" android:visibility="invisible"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:baselineAligned="false">
+        <FrameLayout android:id="@+id/backup_browser" android:layout_width="0dp"
+            android:layout_height="match_parent" android:layout_weight="11">
+            <ListView android:id="@+id/backup_items" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:divider="#39363F" android:dividerHeight="1dp" android:scrollbars="vertical"
+                android:listSelector="@android:color/transparent"/>
+            <TextView android:id="@+id/backup_placeholder" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:gravity="center" android:padding="18dp" android:text="@string/backup_empty"
+                android:textSize="15sp" android:textColor="#CBC3D6" android:visibility="gone"/>
+        </FrameLayout>
+        <ScrollView android:id="@+id/backup_inspector" android:layout_width="0dp" android:layout_weight="10"
+            android:layout_height="match_parent" android:background="#1C1B20" android:visibility="gone">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:padding="16dp">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical">
+                    <ImageView android:id="@+id/backup_icon" android:layout_width="44dp" android:layout_height="44dp"
+                        android:layout_marginEnd="12dp" android:importantForAccessibility="no" android:src="@drawable/ic_file"/>
+                    <TextView android:id="@+id/backup_world" android:layout_width="0dp" android:layout_weight="1"
+                        android:layout_height="wrap_content" android:textSize="18sp" android:maxLines="2"
+                        android:ellipsize="end" android:fontFamily="sans-serif-medium" android:textColor="#FAF8FF"/>
+                </LinearLayout>
+                <TextView android:id="@+id/backup_path" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp" android:textSize="13sp" android:textColor="#C1BACB" android:textIsSelectable="true"/>
+                <TextView android:id="@+id/backup_notice" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" android:textSize="14sp" android:textColor="#FFD297"
+                    android:accessibilityLiveRegion="polite" android:visibility="gone"/>
+                <Button android:id="@+id/backup_primary" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:minHeight="48dp" android:layout_marginTop="12dp" android:background="@drawable/backup_action"
+                    android:stateListAnimator="@null" android:textAllCaps="false" android:textSize="15sp" android:textColor="#EBDFFF"/>
+                <Button android:id="@+id/backup_secondary" style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+                    android:textColor="#E1DDE6" android:textSize="15sp" android:textAllCaps="false"/>
+                <Button android:id="@+id/backup_delete_action" style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+                    android:text="@string/backup_delete" android:textColor="#FFABA9" android:textSize="15sp" android:textAllCaps="false"/>
+            </LinearLayout>
+        </ScrollView>
+    </LinearLayout>
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#3D3A42"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical"
+        android:paddingStart="8dp" android:paddingEnd="8dp">
+        <Button android:id="@+id/backup_folder" style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content" android:layout_height="48dp" android:textAllCaps="false"
+            android:drawableStart="@drawable/ic_folder" android:drawablePadding="6dp"
+            android:textSize="14sp" android:textColor="#E6D5FF" android:text="@string/backup_open"/>
+        <TextView android:id="@+id/backup_status" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:gravity="center" android:textColor="#D8B6FF" android:textSize="13sp"
+            android:accessibilityLiveRegion="polite"/>
+        <Button android:id="@+id/backup_close" style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content" android:layout_height="48dp" android:textAllCaps="false"
+            android:textSize="15sp" android:textColor="#E1DDE6" android:text="@string/backup_close"/>
+    </LinearLayout>
+</LinearLayout>
