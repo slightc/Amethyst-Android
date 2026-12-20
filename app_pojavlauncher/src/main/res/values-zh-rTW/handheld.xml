@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="handheld_install">一鍵安裝 · 1.21.1\nFabric + Sodium + Controlify</string>
+    <string name="handheld_choose">選擇 Minecraft 版本</string>
+    <string name="handheld_beta">%1$s · 含測試版模組</string>
+    <string name="handheld_install">一鍵安裝\nFabric + Sodium + Controlify</string>
     <string name="handheld_note">獨立設定，含 Fabric API 和 YACL。Sodium 在 Android 上可能出現畫面異常或閃退。</string>
     <string name="handheld_progress">正在安裝 %1$s…</string>
-    <string name="handheld_ready">Handheld 1.21.1 已就緒，點選啟動即可補齊遊戲檔案。</string>
+    <string name="handheld_ready">Handheld %1$s 已就緒，點選啟動即可補齊遊戲檔案。</string>
     <string name="handheld_failed">安裝失敗。再次點選可重試，已驗證的檔案會保留。</string>
 </resources>

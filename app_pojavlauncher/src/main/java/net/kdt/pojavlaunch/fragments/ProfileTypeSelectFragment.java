@@ -3,6 +3,10 @@ package net.kdt.pojavlaunch.fragments;
 import android.content.Context;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.Spinner;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -17,9 +21,16 @@ import net.kdt.pojavlaunch.Tools;
 import net.kdt.pojavlaunch.extra.ExtraConstants;
 import net.kdt.pojavlaunch.extra.ExtraCore;
 import net.kdt.pojavlaunch.modloaders.HandheldPack;
+import net.kdt.pojavlaunch.prefs.LauncherPreferences;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 public class ProfileTypeSelectFragment extends Fragment {
     public static final String TAG = "ProfileTypeSelectFragment";
+    private static final String LAST_HANDHELD_GAME = "last_handheld_game";
+
     public ProfileTypeSelectFragment() {
         super(R.layout.fragment_profile_type);
     }
@@ -38,7 +49,7 @@ public class ProfileTypeSelectFragment extends Fragment {
         // in FabricInstallFragment.onDownloadFinished() and ModVersionListFragment.onDownloadFinished()
         view.findViewById(R.id.optifine_profile).setOnClickListener(v ->
                 tryInstall(OptiFineInstallFragment.class, OptiFineInstallFragment.TAG));
-        view.findViewById(R.id.handheld_profile).setOnClickListener(v -> installHandheld());
+        bindHandheldPicker(view);
         view.findViewById(R.id.modded_profile_fabric).setOnClickListener((v)->
                 tryInstall(FabricInstallFragment.class, FabricInstallFragment.TAG));
         view.findViewById(R.id.modded_profile_forge).setOnClickListener((v)->
@@ -55,7 +66,46 @@ public class ProfileTypeSelectFragment extends Fragment {
                 tryInstall(BTAInstallFragment.class, BTAInstallFragment.TAG));
     }
 
-    private void installHandheld() {
+    private void bindHandheldPicker(View view) {
+        Spinner picker = view.findViewById(R.id.handheld_game);
+        TextView preview = view.findViewById(R.id.handheld_versions);
+        View install = view.findViewById(R.id.handheld_profile);
+        List<HandheldPack> packs;
+        try {
+            packs = HandheldPack.readCatalog(getResources().openRawResource(R.raw.handheld_versions));
+        } catch (IOException | RuntimeException failure) {
+            install.setEnabled(false);
+            Tools.showError(requireActivity(), failure);
+            return;
+        }
+
+        String last = LauncherPreferences.DEFAULT_PREF.getString(LAST_HANDHELD_GAME, HandheldPack.DEFAULT_GAME);
+        List<String> labels = new ArrayList<>();
+        int selected = 0;
+        for (int i = 0; i < packs.size(); i++) {
+            HandheldPack pack = packs.get(i);
+            String label = "Minecraft " + pack.game;
+            labels.add(pack.hasBeta() ? getString(R.string.handheld_beta, label) : label);
+            if (pack.game.equals(last)) selected = i;
+        }
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(requireContext(), android.R.layout.simple_spinner_item, labels);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        picker.setAdapter(adapter);
+        picker.setSelection(selected);
+        preview.setText(packs.get(selected).preview());
+        picker.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View item, int position, long id) {
+                preview.setText(packs.get(position).preview());
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
+        install.setOnClickListener(v -> installHandheld(packs.get(picker.getSelectedItemPosition())));
+    }
+
+    private void installHandheld(HandheldPack pack) {
         if (!Tools.requireNonDemoProfile(requireActivity())) return;
         Context app = requireContext().getApplicationContext();
         if (ProgressLayout.hasProcesses()) {
@@ -66,7 +116,7 @@ public class ProfileTypeSelectFragment extends Fragment {
         ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, 0, R.string.handheld_progress, "Fabric");
         PojavApplication.sExecutorService.execute(() -> {
             try {
-                HandheldPack.install((percent, name) -> ProgressLayout.setProgress(
+                pack.install((percent, name) -> ProgressLayout.setProgress(
                         ProgressLayout.INSTALL_MODPACK, percent, R.string.handheld_progress, name));
             } catch (Exception error) {
                 ProgressLayout.clearProgress(ProgressLayout.INSTALL_MODPACK);
@@ -75,12 +125,13 @@ public class ProfileTypeSelectFragment extends Fragment {
             }
             Tools.runOnUiThread(() -> {
                 try {
-                    String key = HandheldPack.registerProfile();
+                    String key = pack.registerProfile();
+                    LauncherPreferences.DEFAULT_PREF.edit().putString(LAST_HANDHELD_GAME, pack.game).apply();
                     if (isResumed() && !getParentFragmentManager().isStateSaved()) {
                         ExtraCore.setValue(ExtraConstants.REFRESH_VERSION_SPINNER, key);
                         Tools.backToMainMenu(requireActivity());
                     }
-                    Toast.makeText(app, R.string.handheld_ready, Toast.LENGTH_LONG).show();
+                    Toast.makeText(app, app.getString(R.string.handheld_ready, pack.game), Toast.LENGTH_LONG).show();
                 } catch (RuntimeException error) {
                     Tools.showErrorRemote(app, R.string.handheld_failed, error);
                 } finally {

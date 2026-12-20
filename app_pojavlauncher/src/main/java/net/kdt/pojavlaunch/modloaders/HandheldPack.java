@@ -14,49 +14,89 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Pinned Fabric client preset. The normal game downloader handles the inherited game and libraries. */
+/** An immutable selection shared by the picker, downloader and profile registration. */
 public final class HandheldPack {
-    private static final String GAME = "1.21.1";
-    private static final String LOADER = "0.20.1";
-    private static final String VERSION = "fabric-loader-" + LOADER + "-" + GAME;
-    private static final String DIRECTORY = "./custom_instances/amethyst-handheld-" + GAME;
+    public static final String DEFAULT_GAME = "1.21.1";
+    private static final String DIRECTORY_PREFIX = "./custom_instances/amethyst-handheld-";
     private static final String MARKER = ".amethyst-handheld";
     private static final String CDN = "https://cdn.modrinth.com/data/";
 
-    // Primary Fabric files and SHA-512 digests from the Modrinth version API.
-    private static final Mod[] MODS = {
-        new Mod("Fabric API", "P7dR8mSH/versions/xAFIszFy/fabric-api-0.116.19%2B1.21.1.jar",
-                "f63299c1af20f56938b34cfdd800dceb867906cd02c4c9ff05181c5f2bf4b4511febe4e0ff47541ed22684db560974b4de93952c11cc5ea77165a7c614f26b82"),
-        new Mod("YACL", "1eAoo2KR/versions/o3cDn8Vp/yet_another_config_lib_v3-3.8.2%2B1.21.1-fabric.jar",
-                "353169f85fa63e73ce9bdd0d4ddce54e3cbc4d71153a93c982f74c68fd93325986663f94fc2f2b10f4427e8b15a0485c608c5587b3840d933204b50ea4cb6d4c"),
-        new Mod("Sodium", "AANobbMI/versions/P6SEPTir/sodium-fabric-0.8.15%2Bmc1.21.1.jar",
-                "76c151defafcee9aedcdfaee142bc9ca426bd2b2cccd15994e10c5a4ed8d7e0c3e2b38466cd3b4810d125908a091576f6e5e9908be016dc62fb6c23843e4f8a0"),
-        new Mod("Controlify", "DOUdJVEm/versions/y9bu5RxH/controlify-3.0.1%2Blts%2B1.21.1-fabric.jar",
-                "55fa83d2a332bd8d26624a95043bb38a28028154982ee4a7d7560df380582a68985c13c6c73e55f1047010d7be2c6bb38f1bb67fe5f4eddb2b6c99f04caf25c0")
-    };
+    public final String game;
+    private final String loader;
+    private final String versionId;
+    private final String directory;
+    private final List<Mod> mods = new ArrayList<>();
 
-    private HandheldPack() {}
+    private HandheldPack(String game, String loader, JsonElement ids, JsonObject releases) {
+        this.game = game;
+        this.loader = loader;
+        versionId = "fabric-loader-" + loader + "-" + game;
+        directory = DIRECTORY_PREFIX + game;
+        for (JsonElement id : ids.getAsJsonArray()) {
+            mods.add(new Mod(releases.getAsJsonObject(id.getAsString())));
+        }
+    }
+
+    // The catalog is generated and checked by scripts/handheld/refresh.py. Use exact
+    // game keys: adjacent Minecraft patch releases can require incompatible APIs.
+    public static List<HandheldPack> readCatalog(InputStream input) throws IOException {
+        try (InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
+            JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
+            String loader = json.get("loader").getAsString();
+            JsonObject releases = json.getAsJsonObject("mods");
+            List<HandheldPack> packs = new ArrayList<>();
+            for (Map.Entry<String, JsonElement> entry : json.getAsJsonObject("games").entrySet()) {
+                packs.add(new HandheldPack(entry.getKey(), loader, entry.getValue(), releases));
+            }
+            if (packs.isEmpty()) throw new IOException("No handheld presets");
+            return packs;
+        }
+    }
+
+    public boolean hasBeta() {
+        for (Mod mod : mods) {
+            if (mod.version.toLowerCase(Locale.ROOT).contains("beta")) return true;
+        }
+        return false;
+    }
+
+    public String preview() {
+        StringBuilder text = new StringBuilder("Fabric Loader ").append(loader);
+        for (int i = 0; i < mods.size(); i++) {
+            Mod mod = mods.get(i);
+            text.append(i % 2 == 0 ? "   ·   " : "\n").append(mod.name).append(' ').append(mod.version);
+        }
+        return text.toString();
+    }
 
     public interface Progress {
         void update(int percent, String component);
     }
 
     public static boolean isHandheld(MinecraftProfile profile) {
-        return DIRECTORY.equals(profile.gameDir) && VERSION.equals(profile.lastVersionId)
+        if (profile.gameDir == null || !profile.gameDir.startsWith(DIRECTORY_PREFIX)
+                || profile.lastVersionId == null) return false;
+        String game = profile.gameDir.substring(DIRECTORY_PREFIX.length());
+        return game.matches("[0-9]+\\.[0-9]+(\\.[0-9]+)?")
+                && profile.lastVersionId.startsWith("fabric-loader-")
+                && profile.lastVersionId.endsWith("-" + game)
                 && new File(Tools.getGameDirPath(profile), MARKER).isFile();
     }
 
     /** Run on the download executor. Finished files can be reused after a network interruption. */
-    public static void install(Progress progress) throws IOException {
-        File instance = new File(Tools.DIR_GAME_HOME, DIRECTORY);
+    public void install(Progress progress) throws IOException {
+        File instance = new File(Tools.DIR_GAME_HOME, directory);
         File marker = new File(instance, MARKER);
         if (!instance.exists()) {
             FileUtils.ensureDirectory(instance);
@@ -65,38 +105,41 @@ public final class HandheldPack {
             throw new IOException("Directory already in use: " + instance);
         }
 
-        progress.update(0, "Fabric Loader " + LOADER);
+        progress.update(0, "Fabric Loader " + loader);
         // DIR_HOME_VERSION can still point at demo storage just after switching accounts.
         File versions = new File(Tools.DIR_GAME_HOME, ".minecraft/versions");
-        File version = new File(new File(versions, VERSION), VERSION + ".json");
+        File version = new File(new File(versions, versionId), versionId + ".json");
         if (version.exists()) {
             // This file may also be used by a manually installed Fabric profile.
             validateLoader(version);
         } else {
-            download(FabriclikeUtils.FABRIC_UTILS.createJsonDownloadUrl(GAME, LOADER),
-                    version, HandheldPack::validateLoader);
+            download(FabriclikeUtils.FABRIC_UTILS.createJsonDownloadUrl(game, loader),
+                    version, this::validateLoader);
         }
-        File mods = new File(instance, "mods");
-        for (int i = 0; i < MODS.length; i++) {
-            Mod mod = MODS[i];
-            progress.update((i + 1) * 100 / (MODS.length + 1), mod.name);
-            File target = new File(mods, mod.filename);
+        File modDir = new File(instance, "mods");
+        for (int i = 0; i < mods.size(); i++) {
+            Mod mod = mods.get(i);
+            progress.update((i + 1) * 100 / (mods.size() + 1), mod.name);
+            File target = new File(modDir, mod.filename);
             if (!mod.matches(target)) download(CDN + mod.path, target, mod::validate);
         }
         progress.update(100, "Fabric + Sodium + Controlify");
     }
 
     /** Publish only after all downloads validate, preserving any edits to an existing profile. */
-    public static String registerProfile() {
+    public String registerProfile() {
         LauncherProfiles.load();
         for (Map.Entry<String, MinecraftProfile> entry : LauncherProfiles.mainProfileJson.profiles.entrySet()) {
-            if (isHandheld(entry.getValue())) return entry.getKey();
+            MinecraftProfile current = entry.getValue();
+            if (directory.equals(current.gameDir) && versionId.equals(current.lastVersionId)) {
+                return entry.getKey();
+            }
         }
         MinecraftProfile profile = new MinecraftProfile();
-        profile.name = "Handheld " + GAME;
+        profile.name = "Handheld " + game;
         profile.icon = FabriclikeUtils.FABRIC_UTILS.getIconName();
-        profile.gameDir = DIRECTORY;
-        profile.lastVersionId = VERSION;
+        profile.gameDir = directory;
+        profile.lastVersionId = versionId;
         String key = LauncherProfiles.getFreeProfileKey();
         LauncherProfiles.mainProfileJson.profiles.put(key, profile);
         try {
@@ -126,14 +169,14 @@ public final class HandheldPack {
         }
     }
 
-    private static void validateLoader(File file) throws IOException {
+    private void validateLoader(File file) throws IOException {
         try (InputStreamReader reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
             JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
-            if (VERSION.equals(json.get("id").getAsString())
-                    && GAME.equals(json.get("inheritsFrom").getAsString())
+            if (versionId.equals(json.get("id").getAsString())
+                    && game.equals(json.get("inheritsFrom").getAsString())
                     && "net.fabricmc.loader.impl.launch.knot.KnotClient".equals(json.get("mainClass").getAsString())) {
                 for (JsonElement library : json.getAsJsonArray("libraries")) {
-                    if (("net.fabricmc:fabric-loader:" + LOADER).equals(
+                    if (("net.fabricmc:fabric-loader:" + loader).equals(
                             library.getAsJsonObject().get("name").getAsString())) return;
                 }
             }
@@ -144,13 +187,14 @@ public final class HandheldPack {
     }
 
     private static final class Mod {
-        final String name, path, filename, sha512;
+        final String name, version, path, filename, sha512;
 
-        Mod(String name, String path, String sha512) {
-            this.name = name;
-            this.path = path;
-            this.filename = path.substring(path.lastIndexOf('/') + 1).replace("%2B", "+");
-            this.sha512 = sha512;
+        Mod(JsonObject data) {
+            name = data.get("name").getAsString();
+            version = data.get("version").getAsString();
+            path = data.get("path").getAsString();
+            filename = path.substring(path.lastIndexOf('/') + 1).replace("%2B", "+");
+            sha512 = data.get("sha512").getAsString();
         }
 
         void validate(File file) throws IOException {
