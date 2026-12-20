@@ -1,0 +1,24 @@
+plugins {
+    id 'java-library'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+dependencies {
+    compileOnly 'net.fabricmc:sponge-mixin:0.17.5+mixin.0.8.7@jar'
+    compileOnly 'io.github.llamalad7:mixinextras-fabric:0.5.5@jar'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    // Names are already in the intermediary namespace.
+    options.compilerArgs += ['-proc:none']
+}
+
+jar {
+    archiveFileName = 'inventory_preview.jar'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

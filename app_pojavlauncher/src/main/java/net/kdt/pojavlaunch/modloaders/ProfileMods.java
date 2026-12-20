@@ -183,6 +183,12 @@ public final class ProfileMods {
                 paths.add(ControlifyMerchantFix.forLaunch(fabric.group(2), jar).getAbsolutePath());
             }
         }
+        // Fabric Loader 0.17+ bundles the MixinExtras expressions used by this client-only fix.
+        if ("1.20.1".equals(fabric.group(2)) && controllerEnabled(profile)
+                && FabricRequirements.matches(fabric.group(1), ">=0.17.0")) {
+            File preview = new File(Tools.DIR_DATA, "inventory_preview/inventory_preview.jar");
+            if (preview.isFile()) paths.add(preview.getAbsolutePath());
+        }
         if (Boolean.TRUE.equals(profile.sodiumSupport) && profile.sodiumJar != null) {
             paths.add(artifactPath(profile.sodiumJar, "Sodium"));
         }

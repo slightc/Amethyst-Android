@@ -54,7 +54,11 @@ final class FabricRequirements {
             for (JsonElement alternative : rule.getAsJsonArray()) if (matches(version, alternative)) return true;
             return false;
         }
-        for (String test : rule.getAsString().trim().split("\\s+")) {
+        return matches(version, rule.getAsString());
+    }
+
+    static boolean matches(String version, String rule) {
+        for (String test : rule.trim().split("\\s+")) {
             if (test.isEmpty() || test.equals("*")) continue;
             String wanted = test.replaceFirst("^[~^<>=]+", "").split("\\+", 2)[0];
             String actual = version.split("\\+", 2)[0];

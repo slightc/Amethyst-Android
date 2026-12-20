@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "amethyst_inventory_preview",
+  "version": "1.0.0",
+  "name": "Amethyst Inventory Preview",
+  "environment": "client",
+  "depends": {
+    "minecraft": "1.20.1",
+    "mixinextras": ">=0.5.0"
+  },
+  "mixins": ["amethyst-inventory.mixins.json"]
+}

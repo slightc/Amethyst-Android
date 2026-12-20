@@ -11,6 +11,10 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven { url "https://jitpack.io" }
+        maven {
+            url = "https://maven.fabricmc.net/"
+            content { includeModule("net.fabricmc", "sponge-mixin") }
+        }
     }
 }
 
@@ -20,6 +24,7 @@ include ":jre_lwjgl3glfw:lwjgl-3.3.3"
 include ":jre_lwjgl3glfw:lwjgl-3.4.1"
 include ':app_pojavlauncher'
 
+include ':inventory_preview'
 include ':arc_dns_injector'
 include ':MioLibPatcher'
 include ':forge_installer'
