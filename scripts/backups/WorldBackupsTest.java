@@ -30,7 +30,7 @@ public class WorldBackupsTest {
         }
     }
 
-    private static byte[] level(String name) throws IOException {
+    static byte[] level(String name) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(bytes))) {
             out.writeByte(10); out.writeUTF("");
@@ -45,7 +45,7 @@ public class WorldBackupsTest {
         return bytes.toByteArray();
     }
 
-    private static Backup zip(WorldBackups store, String filename, String root, String extra) throws IOException {
+    static Backup zip(WorldBackups store, String filename, String root, String extra) throws IOException {
         File file = new File(store.backups, filename);
         try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(file))) {
             if (!root.isEmpty()) out.putNextEntry(new ZipEntry(root));

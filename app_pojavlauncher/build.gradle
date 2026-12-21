@@ -255,3 +255,12 @@ dependencies {
 
 }
 apply from: rootProject.file('gradle/prefab_bypass.gradle')
+
+// Include only the JVM agent in assets, never its ASM dependency on the Android classpath.
+def snapshotAssets = tasks.register('snapshotAssets', Sync) {
+    dependsOn ':snapshot_agent:jar'
+    from(rootProject.file('snapshot_agent/build/libs/snapshot-agent.jar'))
+    into(layout.buildDirectory.dir('generated/snapshotAssets'))
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/snapshotAssets'))
+tasks.named('preBuild').configure { dependsOn snapshotAssets }

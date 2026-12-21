@@ -165,6 +165,28 @@ public final class ProfileMods {
     }
 
     public static void addArguments(MinecraftProfile profile, List<String> args) throws IOException {
+        if (profile.incrementalBackups) {
+            try {
+                File agent = new File(Tools.DIR_DATA, "snapshot-agent.jar");
+                File tmp = File.createTempFile("snapshot-agent", ".tmp", agent.getParentFile());
+                try {
+                    try (java.io.InputStream in = net.kdt.pojavlaunch.lifecycle.ContextExecutor
+                            .getApplication().getAssets().open("snapshot-agent.jar");
+                         java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+                        byte[] buffer = new byte[32768];
+                        int n;
+                        while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                        out.getFD().sync();
+                    }
+                    if (!tmp.renameTo(agent)) throw new IOException("Cannot install snapshot agent");
+                    args.add("-javaagent:" + agent + "=" + Tools.getGameDirPath(profile).getCanonicalPath());
+                } finally {
+                    tmp.delete();
+                }
+            } catch (IOException | RuntimeException unavailable) {
+                android.util.Log.w("WorldBackups", "Keeping vanilla ZIP backups", unavailable);
+            }
+        }
         if (profile.lastVersionId == null) return;
         Matcher fabric = FABRIC.matcher(profile.lastVersionId);
         if (!fabric.matches()) return;

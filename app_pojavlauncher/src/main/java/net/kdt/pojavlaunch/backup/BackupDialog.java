@@ -60,6 +60,9 @@ import static net.kdt.pojavlaunch.backup.WorldBackups.World;
 public final class BackupDialog {
     private final Activity activity;
     private final WorldBackups store;
+    private final SnapshotUi ui;
+    private final boolean incremental;
+    private Button snapshot;
 
     public static void show(Activity activity, File game) {
         try {
@@ -81,6 +84,9 @@ public final class BackupDialog {
 
     private BackupDialog(Activity activity, File game) throws IOException {
         this.activity = activity;
+        ui = new SnapshotUi(activity);
+        incremental = net.kdt.pojavlaunch.value.launcherprofiles.LauncherProfiles
+                .getCurrentProfile().incrementalBackups;
         store = new WorldBackups(game, BackupDialog::inUse);
     }
 
@@ -153,6 +159,19 @@ public final class BackupDialog {
         close = panel.findViewById(R.id.backup_close);
         close.setOnClickListener(v -> back());
         Button folder = panel.findViewById(R.id.backup_folder);
+        snapshot = new Button(activity, null, android.R.attr.borderlessButtonStyle);
+        snapshot.setText(ui.create());
+        snapshot.setContentDescription(ui.title());
+        snapshot.setAllCaps(false);
+        snapshot.setTextColor(0xFFD8B6FF);
+        snapshot.setTextSize(14);
+        snapshot.setMinWidth(0);
+        snapshot.setMinimumWidth(0);
+        snapshot.setVisibility(incremental ? View.VISIBLE : View.GONE);
+        snapshot.setOnClickListener(v -> chooseWorld());
+        LinearLayout bar = (LinearLayout) folder.getParent();
+        int heightPx = folder.getLayoutParams().height;
+        bar.addView(snapshot, bar.indexOfChild(folder) - 1, new LinearLayout.LayoutParams(-2, heightPx));
         folder.setOnClickListener(v -> {
             if (busy) return;
             try {
@@ -181,18 +200,79 @@ public final class BackupDialog {
         int width = Math.min(900, config.screenWidthDp - 20);
         int height = Math.min(560, config.screenHeightDp - (config.screenHeightDp < 420 ? 12 : 24));
         wide = width >= 620;
-        if (width < 520 * config.fontScale) {
+        if (width < (incremental ? 660 : 520) * config.fontScale) {
             header.setOrientation(LinearLayout.VERTICAL);
             header.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
             folder.setText(null);
             folder.setCompoundDrawablePadding(0);
         }
+        if (incremental && width < 440 * config.fontScale) {
+            snapshot.setText("＋");
+            snapshot.setContentDescription(ui.create());
+            snapshot.setLayoutParams(new LinearLayout.LayoutParams(heightPx, heightPx));
+        }
         panel.show();
         window.setLayout(Math.round(width * scale), Math.round(height * scale));
-        run(R.string.backup_reading, store::list, items -> {
-            all.addAll(items);
-            filter();
+        run(R.string.backup_reading, store::list, items -> replaceList(items, 0));
+    }
+
+    private void replaceList(List<Backup> items, int index) {
+        clearDetails();
+        all.clear();
+        all.addAll(items);
+        filter(index);
+    }
+
+    private String label(Backup item) {
+        if (item.snapshot == null) return item.file.getName();
+        return item.snapshot.name + " · " + ui.type(item.snapshot) + " · "
+                + DateFormat.format("MM-dd HH:mm:ss", item.modified);
+    }
+
+    private void chooseWorld() {
+        if (busy) return;
+        run(R.string.backup_reading, store::worlds, dirs -> {
+            if (dirs.isEmpty()) {
+                Toast.makeText(activity, ui.label("No saved worlds in this profile", "当前配置没有存档", "目前設定沒有存檔"),
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String[] names = new String[dirs.size()];
+            for (int i = 0; i < names.length; i++) names[i] = dirs.get(i).getName();
+            new AlertDialog.Builder(activity)
+                    .setTitle(ui.label("Choose a world", "选择要备份的世界", "選擇要備份的世界"))
+                    .setItems(names, (dialog, i) -> {
+                        File dir = dirs.get(i);
+                        for (Backup b : all) {
+                            if (b.snapshot != null && b.snapshot.folder.equals(dir.getName())) {
+                                create(dir);
+                                return;
+                            }
+                        }
+                        new AlertDialog.Builder(activity).setTitle(dir.getName()).setMessage(ui.initial())
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .setPositiveButton(android.R.string.ok, (d, which) -> create(dir)).show();
+                    }).setNegativeButton(android.R.string.cancel, null).show();
         });
+    }
+
+    private void create(File dir) {
+        if (filtering) toggleSearch(false);
+        String saving = ui.label("Saving snapshot", "正在保存快照", "正在儲存快照");
+        run(R.string.backup_reading, () -> {
+            store.snapshot(dir, percent -> activity.runOnUiThread(() -> {
+                if (!alive()) return;
+                status.setText(saving + " " + percent + "%");
+                progress.setIndeterminate(false);
+                progress.setProgress(percent);
+            }));
+            return store.list();
+        }, items -> {
+            replaceList(items, 0);
+            ((ListView)panel.findViewById(R.id.backup_items)).setSelection(0);
+            Toast.makeText(activity, ui.label("Snapshot saved", "快照已保存", "快照已儲存"), Toast.LENGTH_SHORT).show();
+        });
+        status.setText(saving);
     }
 
     private void toggleSearch(boolean on) {
@@ -238,13 +318,15 @@ public final class BackupDialog {
     private void filter(int preferred) {
         String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
         visible.clear();
-        long total = 0;
+        long total = store.snapshotBytes;
         for (Backup item : all) {
-            total += item.size;
-            if (item.file.getName().toLowerCase(Locale.ROOT).contains(query)) visible.add(item);
+            if (item.snapshot == null) total += item.size;
+            String key = label(item) + (item.snapshot == null ? "" : " " + item.snapshot.folder);
+            if (key.toLowerCase(Locale.ROOT).contains(query)) visible.add(item);
         }
         summary.setText(text(R.string.backup_count, all.size(), Formatter.formatFileSize(activity, total)));
         placeholder.setText(all.isEmpty() ? R.string.backup_empty : R.string.backup_no_results);
+        if (all.isEmpty() && incremental) placeholder.setText(ui.create() + "\n" + ui.initial());
         placeholder.setVisibility(visible.isEmpty() ? View.VISIBLE : View.GONE);
         if (!visible.contains(selected)) {
             clearDetails();
@@ -256,7 +338,8 @@ public final class BackupDialog {
     private String details(Backup item) {
         Date time = new Date(item.modified);
         return DateFormat.getDateFormat(activity).format(time) + "  " + DateFormat.format("HH:mm:ss", time)
-                + "  ·  " + Formatter.formatFileSize(activity, item.size);
+                + "  ·  " + (item.snapshot == null ? "" : "+")
+                + Formatter.formatFileSize(activity, item.size + (item.snapshot == null ? 0 : item.snapshot.added));
     }
 
     private final class Rows extends BaseAdapter {
@@ -272,7 +355,10 @@ public final class BackupDialog {
             String file = item.file.getName();
             String name = file.substring(0, file.length() - 4)
                     .replaceFirst("^\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}_", "");
-            title.setText(name.isEmpty() ? file : name);
+            String display = item.snapshot == null ? (name.isEmpty() ? file : name) : item.snapshot.name;
+            title.setText(ui.type(item.snapshot) + "  ·  " + display);
+            title.setTextColor(item.snapshot == null ? 0xFFFAF8FF : 0xFFE2C9FF);
+            file = label(item);
             detail.setText(details(item));
             row.setActivated(selected == item);
             row.setFocusable(true);
@@ -311,7 +397,7 @@ public final class BackupDialog {
         ImageView icon = panel.findViewById(R.id.backup_icon);
         title.setText(R.string.backup_reading);
         path.setVisibility(View.VISIBLE);
-        path.setText(item.file.getName());
+        path.setText(label(item));
         icon.setImageResource(R.drawable.ic_file);
         primary.setVisibility(View.GONE);
         secondary.setVisibility(View.GONE);
@@ -340,12 +426,15 @@ public final class BackupDialog {
                 if (!alive() || ticket != request) return;
                 world = result;
                 if (bitmap != null) icon.setImageBitmap(bitmap);
-                title.setText(world == null ? item.file.getName() : world.name);
+                title.setText(world == null ? label(item) : world.name);
                 if (world != null && world.folder != null) {
                     target.setText("saves/" + world.folder);
                     target.setVisibility(View.VISIBLE);
                 }
-                path.setText((world == null ? "" : item.file.getName() + "\n") + details(item));
+                path.setText(item.snapshot == null ? (world == null ? "" : label(item) + "\n") + details(item)
+                        : ui.type(item.snapshot) + "  ·  "
+                        + ui.label("World ", "世界大小 ", "世界大小 ") + Formatter.formatFileSize(activity, item.snapshot.full)
+                        + "\n" + details(item) + ui.label(" at creation", "（创建时新增）", "（建立時新增）"));
                 actions();
                 if (restore && world != null && world.folder != null) confirmRestore();
             });
@@ -362,6 +451,8 @@ public final class BackupDialog {
         boolean canRestore = valid && world.folder != null;
         notice.setVisibility(canRestore ? View.GONE : View.VISIBLE);
         notice.setText(valid ? R.string.backup_flat : R.string.backup_invalid);
+        if (!valid && selected != null && selected.snapshot != null)
+            notice.setText(ui.label("Cannot read snapshot", "无法读取快照", "無法讀取快照"));
         primary.setVisibility(valid ? View.VISIBLE : View.GONE);
         primary.setText(canRestore ? R.string.backup_restore : R.string.backup_copy);
         primary.setOnClickListener(v -> { if (canRestore) confirmRestore(); else copy(world); });
@@ -371,7 +462,17 @@ public final class BackupDialog {
         delete.setVisibility(View.VISIBLE);
         delete.setOnClickListener(v -> {
             Backup item = selected;
-            confirm(text(R.string.backup_confirm_delete, item.file.getName()), R.string.backup_delete_forever,
+            String message = text(R.string.backup_confirm_delete, label(item));
+            if (item.snapshot != null) {
+                int count = 0;
+                for (Backup b : all) if (b.snapshot != null && b.snapshot.folder.equals(item.snapshot.folder)) count++;
+                message += "\n" + (count == 1
+                        ? ui.label("Last snapshot. Next time a full snapshot will be needed. ZIPs are kept.",
+                            "这是该世界最后一份快照。下次将重新全量保存，旧 ZIP 不受影响。",
+                            "這是該世界最後一份快照。下次將重新完整儲存，舊 ZIP 不受影響。")
+                        : ui.label("Other snapshots keep shared data.", "只回收未共享的数据。", "只回收未共用的資料。"));
+            }
+            confirm(message, R.string.backup_delete_forever,
                     () -> remove(item));
         });
     }
@@ -399,7 +500,7 @@ public final class BackupDialog {
         run(R.string.backup_reading, () -> store.editing(target), editing -> {
             int message = !target.exists ? R.string.backup_recreate
                     : editing ? R.string.backup_exit_restore : R.string.backup_replace;
-            confirm(text(message, target.backup.file.getName(), target.folder),
+            confirm(text(message, label(target.backup), target.folder),
                     target.exists ? R.string.backup_overwrite : R.string.backup_restore, () -> {
                         if (editing && activity instanceof MainActivity) {
                             CallbackBridge.sendKeyPress(LwjglGlfwKeycode.GLFW_KEY_ESCAPE);
@@ -467,10 +568,9 @@ public final class BackupDialog {
         int index = visible.indexOf(item);
         run(R.string.backup_delete, () -> {
             store.delete(item);
-            return item;
-        }, removed -> {
-            all.remove(removed);
-            filter(Math.max(index, 0));
+            return store.list();
+        }, items -> {
+            replaceList(items, Math.max(index, 0));
             Toast.makeText(activity, R.string.backup_deleted, Toast.LENGTH_SHORT).show();
         });
     }
@@ -507,7 +607,7 @@ public final class BackupDialog {
         busy = running;
         panel.setCancelable(!running);
         panel.setCanceledOnTouchOutside(!running);
-        for (View v : new View[]{primary, secondary, delete, close, search,
+        for (View v : new View[]{primary, secondary, delete, close, search, snapshot,
                 panel.findViewById(R.id.backup_folder), panel.findViewById(R.id.backup_search_toggle)}) {
             v.setEnabled(!running);
         }
@@ -519,6 +619,7 @@ public final class BackupDialog {
 
     private void updateHeader() {
         boolean showSearch = filtering && !busy;
+        snapshot.setVisibility(incremental && !showSearch && !busy ? View.VISIBLE : View.GONE);
         header.setVisibility(showSearch ? View.GONE : View.VISIBLE);
         search.setVisibility(showSearch ? View.VISIBLE : View.GONE);
         summary.setVisibility(busy ? View.GONE : View.VISIBLE);

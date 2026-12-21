@@ -28,6 +28,7 @@ public class MinecraftProfile {
 	@SerializedName(value = "modBaseVersion", alternate = "controllerBaseVersion")
 	public String modBaseVersion;
 	public Boolean sodiumSupport;
+	public boolean incrementalBackups;
 	public String sodiumJar;
 	public String[] controllerJars;
 	public String controlFile;
@@ -69,6 +70,7 @@ public class MinecraftProfile {
 		controllerSupport = profile.controllerSupport;
 		modBaseVersion = profile.modBaseVersion;
 		sodiumSupport = profile.sodiumSupport;
+		incrementalBackups = profile.incrementalBackups;
 		sodiumJar = profile.sodiumJar;
 		controllerJars = profile.controllerJars == null ? null : profile.controllerJars.clone();
 	}

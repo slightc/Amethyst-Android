@@ -61,7 +61,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
     private Button mSaveButton, mDeleteButton, mControlSelectButton, mGameDirButton, mVersionSelectButton;
     private Spinner mDefaultRuntime, mDefaultRenderer;
     private CheckBox mUseANGLE;
-    private SwitchCompat controller, sodium;
+    private SwitchCompat controller, sodium, snapshots;
     private TextView controllerNote, sodiumNote;
     private EditText mDefaultName, mDefaultJvmArgument;
     private TextView mDefaultPath, mDefaultVersion, mDefaultControl;
@@ -211,6 +211,8 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         mDefaultVersion.setText(base);
         controller.setChecked(ProfileMods.controllerEnabled(mTempProfile));
         sodium.setChecked(ProfileMods.sodiumEnabled(mTempProfile));
+        snapshots.setChecked(mTempProfile.incrementalBackups);
+        snapshots.setOnCheckedChangeListener((v, checked) -> mTempProfile.incrementalBackups = checked);
         updateModAvailability(base);
         mDefaultJvmArgument.setText(mTempProfile.javaArgs == null ? "" : mTempProfile.javaArgs);
         mDefaultName.setText(mTempProfile.name);
@@ -252,6 +254,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         controllerNote = view.findViewById(R.id.vprof_controller_note);
         sodium = view.findViewById(R.id.vprof_sodium_support);
         sodiumNote = view.findViewById(R.id.vprof_sodium_note);
+        snapshots = net.kdt.pojavlaunch.backup.SnapshotUi.attach(sodiumNote);
         mDefaultVersion = view.findViewById(R.id.vprof_editor_version_spinner);
 
         mDefaultPath = view.findViewById(R.id.vprof_editor_path);
@@ -301,6 +304,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
 
         MinecraftProfile original = LauncherProfiles.mainProfileJson.profiles.get(mProfileKey);
         MinecraftProfile draft = new MinecraftProfile(mTempProfile);
+        draft.incrementalBackups = snapshots.isChecked();
         boolean withController = controller.isChecked();
         boolean withSodium = sodium.isChecked();
         if (!ProfileMods.prepare(draft, original, version, withController, withSodium)) {
@@ -330,7 +334,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         for (View input : new View[]{mSaveButton, mDeleteButton, mGameDirButton, mDefaultPath,
                 mVersionSelectButton, mDefaultVersion, mControlSelectButton, mDefaultControl,
                 mDefaultRuntime, mDefaultRenderer, mUseANGLE, mDefaultName, mDefaultJvmArgument,
-                mProfileIcon, controller, sodium}) {
+                mProfileIcon, controller, sodium, snapshots}) {
             input.setEnabled(enabled);
         }
     }

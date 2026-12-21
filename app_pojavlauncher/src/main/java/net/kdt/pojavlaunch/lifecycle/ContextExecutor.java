@@ -11,6 +11,10 @@ public class ContextExecutor {
     private static WeakReference<Application> sApplication;
     private static WeakReference<Activity> sActivity;
 
+    public static Application getApplication() {
+        return Tools.getWeakReference(sApplication);
+    }
+
 
     /**
      * Schedules a ContextExecutorTask to be executed. For more info on tasks, please read

@@ -24,7 +24,12 @@ final class WorldBackups {
         final File file;
         final long modified, size;
 
-        Backup(File file) {
+        final Snapshots.Info snapshot;
+
+        Backup(File file) { this(file, null); }
+
+        Backup(File file, Snapshots.Info snapshot) {
+            this.snapshot = snapshot;
             this.file = file;
             modified = file.lastModified();
             size = file.length();
@@ -61,7 +66,7 @@ final class WorldBackups {
         return expected.equals(requested.getCanonicalFile()) && expected.equals(expected.getCanonicalFile());
     }
 
-    private static File child(File parent, String name) throws IOException {
+    static File child(File parent, String name) throws IOException {
         if (name.isEmpty() || name.equals(".") || name.equals("..") || name.contains("/")
                 || name.contains("\\") || name.indexOf(0) >= 0) throw new IOException("Invalid path");
         File file = new File(parent, name);
@@ -69,8 +74,36 @@ final class WorldBackups {
         return file;
     }
 
-    private static void mkdir(File dir) throws IOException {
+    static void mkdir(File dir) throws IOException {
         if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) throw new IOException("Cannot create " + dir);
+    }
+
+    long snapshotBytes;
+
+    List<File> worlds() throws IOException {
+        child(game, "saves");
+        List<File> result = new ArrayList<>();
+        File[] dirs = saves.listFiles();
+        if (dirs != null) for (File dir : dirs) {
+            if (dir.isDirectory() && dir.equals(dir.getCanonicalFile()) && new File(dir, "level.dat").isFile())
+                result.add(dir);
+        }
+        Collections.sort(result);
+        return result;
+    }
+
+    Backup snapshot(File dir, Progress progress) throws IOException {
+        if (!child(game, "saves").equals(dir.getParentFile()) || !dir.isDirectory()
+                || !child(saves, dir.getName()).equals(dir)) throw new Conflict();
+        File session = child(dir, "session.lock");
+        if (probe.isOpen(session)) throw new Busy();
+        try (RandomAccessFile handle = new RandomAccessFile(session, "rw");
+             FileLock lock = handle.getChannel().tryLock()) {
+            if (lock == null) throw new Busy();
+            return new Snapshots(child(game, "backups")).create(dir, progress);
+        } catch (OverlappingFileLockException locked) {
+            throw new Busy();
+        }
     }
 
     List<Backup> list() throws IOException {
@@ -83,6 +116,7 @@ final class WorldBackups {
             if (file.getName().toLowerCase(Locale.ROOT).endsWith(".zip") && file.isFile()
                     && file.equals(file.getCanonicalFile())) result.add(new Backup(file));
         }
+        snapshotBytes = new Snapshots(backups).list(result);
         Collections.sort(result, (a, b) -> Long.compare(b.modified, a.modified));
         return result;
     }
@@ -95,6 +129,7 @@ final class WorldBackups {
     }
 
     void delete(Backup item) throws IOException {
+        if (item.snapshot != null) { new Snapshots(child(game, "backups")).delete(item); return; }
         if (!checked(item).delete()) throw new IOException("Cannot delete " + item.file.getName());
     }
 
@@ -116,6 +151,10 @@ final class WorldBackups {
     }
 
     World inspect(Backup item) throws IOException {
+        if (item.snapshot != null) {
+            Snapshots.Info info = new Snapshots(child(game, "backups")).inspect(item);
+            return new World(item, info.folder, info.name, child(saves, info.folder).exists());
+        }
         try (ZipFile zip = new ZipFile(checked(item))) {
             String prefix = root(zip);
             String folder = prefix.isEmpty() ? null : prefix.substring(0, prefix.length() - 1);
@@ -128,6 +167,7 @@ final class WorldBackups {
 
     // Optional Java Edition thumbnail. Never inflate an arbitrary ZIP entry into memory.
     byte[] icon(World world) throws IOException {
+        if (world.backup.snapshot != null) return null;
         try (ZipFile zip = new ZipFile(checked(world.backup))) {
             ZipEntry icon = zip.getEntry((world.folder == null ? "" : world.folder + "/") + "icon.png");
             if (icon == null || icon.getSize() <= 0 || icon.getSize() > 256 * 1024) return null;
@@ -169,7 +209,9 @@ final class WorldBackups {
         File stage = new File(game, ".world-" + UUID.randomUUID());
         if (!stage.mkdir()) throw new IOException("Cannot stage world");
         try {
-            try (ZipFile zip = new ZipFile(checked(world.backup))) {
+            if (world.backup.snapshot != null) {
+                new Snapshots(child(game, "backups")).extract(world, stage, progress);
+            } else try (ZipFile zip = new ZipFile(checked(world.backup))) {
                 String prefix = root(zip);
                 if (!prefix.equals(world.folder == null ? "" : world.folder + "/")) throw new Conflict();
                 extract(zip, prefix, stage, progress);

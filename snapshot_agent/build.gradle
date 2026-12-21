@@ -1,0 +1,30 @@
+plugins { id 'java' }
+
+dependencies {
+    implementation 'org.ow2.asm:asm-tree:9.9'
+}
+
+sourceSets.main.java {
+    srcDir '../app_pojavlauncher/src/main/java'
+    include 'net/kdt/pojavlaunch/backup/Snapshot*.java'
+    exclude '**/SnapshotUi.java'
+    include 'net/kdt/pojavlaunch/backup/WorldBackups.java'
+    include 'net/kdt/pojavlaunch/backup/LevelData.java'
+}
+
+tasks.named('compileJava') {
+    sourceCompatibility = "1.8"
+    targetCompatibility = "1.8"
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar') {
+    archiveFileName = 'snapshot-agent.jar'
+    manifest { attributes 'Premain-Class': 'net.kdt.pojavlaunch.backup.SnapshotAgent' }
+    eachFile { if (it.name == 'SnapshotTransformer.class' && !it.path.startsWith('private/')) it.path = 'private/' + it.path }
+    into('private') {
+        from { configurations.runtimeClasspath.collect { zipTree(it) } }
+        include 'org/objectweb/asm/**'
+    }
+    from('licenses') { into 'META-INF' }
+}
