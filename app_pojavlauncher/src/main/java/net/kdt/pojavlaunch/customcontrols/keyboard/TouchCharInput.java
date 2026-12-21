@@ -8,13 +8,17 @@ import android.text.Editable;
 import android.text.Selection;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.inputmethod.InputMethodManager;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import net.kdt.pojavlaunch.MinecraftGLSurface;
 import net.kdt.pojavlaunch.R;
+import net.kdt.pojavlaunch.customcontrols.gamepad.Gamepad;
 
 import org.libsdl.app.SDLActivity;
 
@@ -37,6 +41,14 @@ public class TouchCharInput extends androidx.appcompat.widget.AppCompatEditText 
 
     private boolean mIsDoingInternalChanges = false;
     private CharacterSenderStrategy mCharacterSender;
+    private MinecraftGLSurface mGameSurface;
+    private boolean mImeVisible;
+    private final Runnable mShowKeyboard = () -> {
+        if (!isEnabled() || !hasFocus() || !hasWindowFocus()) return;
+        InputMethodManager imm = (InputMethodManager) getContext().getSystemService(INPUT_METHOD_SERVICE);
+        // This is an explicit tap, even when a controller reports a hardware keyboard.
+        if (imm == null || !imm.showSoftInput(this, 0)) disable();
+    };
 
     /**
      * When we change from app to app, the keyboard gets disabled.
@@ -48,12 +60,25 @@ public class TouchCharInput extends androidx.appcompat.widget.AppCompatEditText 
         disable();
     }
 
+    // A focused editor receives joystick motion instead of the game surface.
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (mGameSurface != null && Gamepad.isGamepadEvent(event)) {
+            return mGameSurface.dispatchGenericMotionEvent(event);
+        }
+        return super.dispatchGenericMotionEvent(event);
+    }
+
     /**
      * Intercepts the back key to disable focus
      * Does not affect the rest of the activity.
      */
     @Override
     public boolean onKeyPreIme(final int keyCode, final KeyEvent event) {
+        // Route physical controller keys before the IME can consume them.
+        if (mGameSurface != null && Gamepad.isGamepadEvent(event)) {
+            return mGameSurface.processKeyEvent(event);
+        }
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
             disable();
         }
@@ -65,8 +90,11 @@ public class TouchCharInput extends androidx.appcompat.widget.AppCompatEditText 
      * Toggle on and off the soft keyboard, depending of the state
      */
     public void switchKeyboardState(){
-        if(hasFocus()){
-            clear();
+        // Dismissing the IME with a gesture can leave the editor focused.
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(this);
+        if (hasFocus() && (insets == null || insets.isVisible(WindowInsetsCompat.Type.ime()))) {
+            InputMethodManager imm = (InputMethodManager) getContext().getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.hideSoftInputFromWindow(getWindowToken(), 0);
             disable();
         }else{
             enable();
@@ -96,23 +124,29 @@ public class TouchCharInput extends androidx.appcompat.widget.AppCompatEditText 
             SDLActivity.enableSDLEditKeyboard();
             return;
         }
-        // Allow, regardless of whether or not a hardware keyboard is declared
-        InputMethodManager imm = (InputMethodManager) getContext().getSystemService(INPUT_METHOD_SERVICE);
-        imm.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT);
+        mGameSurface = getRootView().findViewById(R.id.main_game_render_view);
         setEnabled(true);
-        setFocusable(true);
+        setFocusableInTouchMode(true);
         setVisibility(VISIBLE);
-        requestFocus();
+        if (!requestFocus()) {
+            disable();
+            return;
+        }
+        // Let Android connect the now-visible editor before requesting the IME.
+        removeCallbacks(mShowKeyboard);
+        post(mShowKeyboard);
     }
 
     /** Lose ability to exist, take focus and have some text being input */
     public void disable(){
+        removeCallbacks(mShowKeyboard);
+        mImeVisible = false;
+        mGameSurface = null;
         if (SDLActivity.isUsingSDLTextEdit()) SDLActivity.disableSDLEditKeyboard();
         clear();
         setVisibility(GONE);
         clearFocus();
         setEnabled(false);
-        //setFocusable(false);
     }
 
     /** Send the enter key. */
@@ -130,6 +164,12 @@ public class TouchCharInput extends androidx.appcompat.widget.AppCompatEditText 
     private void setup(){
         // Using TextWatcher instead of overriding onTextChanged because some Huawei firmware
         // calls setText in constructor, causing havoc for our listener
+        ViewCompat.setOnApplyWindowInsetsListener(this, (view, insets) -> {
+            boolean visible = insets.isVisible(WindowInsetsCompat.Type.ime());
+            if (mImeVisible && !visible && hasFocus()) disable();
+            mImeVisible = visible;
+            return insets;
+        });
         addTextChangedListener(new InputTextWatcher());
         setOnEditorActionListener((textView, i, keyEvent) -> {
             sendEnter();
