@@ -51,3 +51,11 @@ the original lock check. The older path uses the already-resolved save path.
 The fallback remains in the method. Other loaders and mods may change these
 patterns. The launcher entry remains available in that case. The agent uses
 a private ASM class loader so it need not replace the game's ASM version.
+
+The launcher adds the agent JAR to the existing bootstrap search path before
+starting the JVM. Avoid both runtime instrumentation path appends and the
+agent manifest's Boot-Class-Path on Android JRE 17.0.19. Both enter the
+native path conversion routine that crashed in libinstrument.so on ARM64.
+Look for `Snapshot agent ready` at startup and `Incremental backups enabled`
+when the game loads a compatible storage class. If the bridge is unavailable
+at startup, the agent leaves the game classes alone.

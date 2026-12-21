@@ -8,5 +8,6 @@ javac -encoding UTF-8 -d "$temp" "$src/LevelData.java" "$src/WorldBackups.java" 
 java -cp "$temp" net.kdt.pojavlaunch.backup.WorldBackupsTest "$temp"
 java -cp "$temp" net.kdt.pojavlaunch.backup.SnapshotTest "$temp"
 if [ -n "${1:-}" ]; then
-    java -Xverify:all "-javaagent:$1=$temp/mixed" -cp "$temp" AgentTest "$temp/mixed"
+    java -Xverify:all "-javaagent:$1=$temp/mixed" -cp "$temp" AgentTest "$temp/mixed" fallback
+    java -Xverify:all "-Xbootclasspath/a:$1" "-javaagent:$1=$temp/mixed" -cp "$temp" AgentTest "$temp/mixed" isolated
 fi

@@ -1,4 +1,5 @@
 import java.io.*;
+import java.net.*;
 import java.nio.file.*;
 import java.util.zip.*;
 
@@ -37,8 +38,26 @@ public class AgentTest {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 2 && args[1].equals("isolated")) {
+            // Like a mod loader, don't inherit the launcher application class path.
+            URL location = AgentTest.class.getProtectionDomain().getCodeSource().getLocation();
+            try (URLClassLoader loader = new URLClassLoader(new URL[]{location}, null)) {
+                if (loader.loadClass("net.kdt.pojavlaunch.backup.SnapshotBridge").getClassLoader() != null)
+                    throw new AssertionError("bridge must be visible from bootstrap");
+                loader.loadClass("AgentTest").getMethod("main", String[].class)
+                        .invoke(null, (Object)new String[]{args[0]});
+            }
+            return;
+        }
         Path root = Paths.get(args[0]);
         Storage s = new Storage(root.resolve("saves/旧存档"));
+        if (args.length == 2 && args[1].equals("fallback")) {
+            Path zip = s.world.resolveSibling(".zip");
+            if (s.save() <= 0 || !s.checked || !Files.isRegularFile(zip)) throw new AssertionError("expected ZIP");
+            Files.delete(zip);
+            System.out.println("PASS: agent without bootstrap path keeps vanilla ZIP");
+            return;
+        }
         if (s.save() <= 0 || !s.checked || new Legacy(s.world).oldSave("x") <= 0) throw new AssertionError("snapshot hook");
         long count = Files.walk(root.resolve("backups")).filter(f -> f.toString().endsWith(".snap")).count();
         if (count != 2 || Files.exists(s.world.resolveSibling(".zip"))) throw new AssertionError("expected 2 snapshots");

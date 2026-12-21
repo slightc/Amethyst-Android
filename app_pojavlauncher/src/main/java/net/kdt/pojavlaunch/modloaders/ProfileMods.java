@@ -179,7 +179,15 @@ public final class ProfileMods {
                         out.getFD().sync();
                     }
                     if (!tmp.renameTo(agent)) throw new IOException("Cannot install snapshot agent");
-                    args.add("-javaagent:" + agent + "=" + Tools.getGameDirPath(profile).getCanonicalPath());
+                    String game = Tools.getGameDirPath(profile).getCanonicalPath();
+                    // Keep Cacio's boot path intact. Fabric and other isolated loaders
+                    // must also be able to resolve the injected snapshot bridge.
+                    String prefix = "-Xbootclasspath/a:";
+                    int boot = args.size() - 1;
+                    while (boot >= 0 && !args.get(boot).startsWith(prefix)) boot--;
+                    if (boot < 0) args.add(prefix + agent);
+                    else args.set(boot, args.get(boot) + File.pathSeparator + agent);
+                    args.add("-javaagent:" + agent + "=" + game);
                 } finally {
                     tmp.delete();
                 }
