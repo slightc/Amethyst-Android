@@ -26,14 +26,12 @@ public final class SnapshotUi {
     String title() { return label("Incremental backups", "增量备份", "增量備份"); }
     String create() { return label("+ Snapshot", "＋ 快照", "＋ 快照"); }
     String type(Snapshots.Info info) {
-        if (info == null) return "ZIP";
-        return info.first ? label("Initial snapshot", "首次快照", "首次快照")
-                : label("Snapshot", "增量快照", "增量快照");
+        return info == null ? "ZIP" : label("Snapshot", "快照", "快照");
     }
     String initial() {
         return label("The first snapshot saves this entire world. Later snapshots share unchanged data. Existing ZIPs stay intact.",
-                "首次快照会保存整个世界，后续仅新增变化的数据。已有 ZIP 保持不变。",
-                "首次快照會儲存整個世界，後續僅新增變動的資料。已有 ZIP 保持不變。");
+                "第一次会保存整个世界，后续快照只新增变化的数据。已有 ZIP 保持不变。",
+                "第一次會儲存整個世界，後續快照只新增變動的資料。已有 ZIP 保持不變。");
     }
 
     public static SwitchCompat attach(TextView note) {

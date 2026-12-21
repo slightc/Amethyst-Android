@@ -29,6 +29,8 @@ final class Snapshots {
         final String folder, name;
         final boolean first;
         final long full, added;
+        // Filled by list() only. Never persist a pool total in a snapshot.
+        long poolBytes;
         Info(String folder, String name, boolean first, long full, long added) {
             this.folder = folder;
             this.name = name;
@@ -118,6 +120,8 @@ final class Snapshots {
             for (File dir : files(root)) {
                 if (!dir.getName().matches("[a-f0-9]{64}") || !dir.isDirectory()
                         || !dir.equals(dir.getCanonicalFile())) continue;
+                int start = items.size();
+                long before = size;
                 for (File f : files(dir)) {
                     if (!f.isFile() || !f.equals(f.getCanonicalFile())) continue;
                     if (type(f, "pack") || type(f, "snap")) size += f.length();
@@ -129,6 +133,7 @@ final class Snapshots {
                         items.add(new Backup(f, new Info("", f.getName(), false, 0, 0)));
                     }
                 }
+                for (int i = start; i < items.size(); i++) items.get(i).snapshot.poolBytes = size - before;
             }
             return size;
         });
@@ -411,53 +416,81 @@ final class Snapshots {
         }
     }
 
+    // Preview and deletion use the same surviving manifests and pack selection.
+    // Recompute under the lock on confirmation, never reuse a stale preview.
+    Deletion previewDelete(Backup b) throws IOException {
+        return locked(() -> collect(b, false));
+    }
+
     void delete(Backup b) throws IOException {
-        locked(() -> {
-            File dir = checked(b);
-            Set<String> live = new HashSet<>();
-            boolean last = true;
-            for (File f : files(dir)) {
-                if (f.equals(b.file) || !type(f, "snap")) continue;
-                last = false;
-                walk(child(dir, f.getName()), live, null, null, null);
+        locked(() -> collect(b, true));
+    }
+
+    private Deletion collect(Backup b, boolean apply) throws IOException {
+        File dir = checked(b);
+        Set<String> live = new HashSet<>();
+        boolean last = true;
+        File[] contents = files(dir);
+        for (File f : contents) {
+            if (f.equals(b.file) || !type(f, "snap")) continue;
+            last = false;
+            walk(child(dir, f.getName()), live, null, null, null);
+        }
+        long freed = b.size;
+        if (last) {
+            for (File f : contents) {
+                if (type(f, "pack")) freed += child(dir, f.getName()).length();
             }
-            if (last) {
+            if (apply) {
                 if (!b.file.delete()) throw new Conflict();
                 clearPacks(dir);
                 dir.delete();
                 root.delete(); // Only succeeds if no other world has snapshots.
-                return null;
             }
-            // Copy only surviving blocks from affected packs. Preparing the new
-            // packs before unlinking anything keeps every old snapshot usable on failure.
-            List<File> retire = new ArrayList<>();
-            try (Writer writer = new Writer(dir)) {
-                try (Packs packs = new Packs(dir)) {
-                    if (!packs.index.keySet().containsAll(live)) throw new IOException("Incomplete snapshot pool");
-                    for (File file : files(dir)) {
-                        if (!type(file, "pack")) continue;
-                        List<String> keep = new ArrayList<>();
-                        try (ZipFile zip = new ZipFile(file)) {
-                            Enumeration<? extends ZipEntry> entries = zip.entries();
-                            while (entries.hasMoreElements()) {
-                                String key = entries.nextElement().getName();
-                                if (live.contains(key) && file.equals(packs.index.get(key))) keep.add(key);
-                            }
-                            if (keep.size() == zip.size()) continue;
+            return new Deletion(freed, true);
+        }
+
+        // Only read ZIP directories for a preview. Mixed packs are repacked into
+        // groups of PACK, so account for replacement entries and ZIP footers.
+        int rewritten = 0;
+        List<File> retire = new ArrayList<>();
+        try (Writer writer = apply ? new Writer(dir) : null) {
+            try (Packs packs = new Packs(dir)) {
+                if (!packs.index.keySet().containsAll(live)) throw new IOException("Incomplete snapshot pool");
+                for (File file : contents) {
+                    if (!type(file, "pack")) continue;
+                    List<String> keep = new ArrayList<>();
+                    long retained = 0;
+                    try (ZipFile zip = new ZipFile(file)) {
+                        Enumeration<? extends ZipEntry> entries = zip.entries();
+                        while (entries.hasMoreElements()) {
+                            ZipEntry entry = entries.nextElement();
+                            String key = entry.getName();
+                            if (!live.contains(key) || !file.equals(packs.index.get(key))) continue;
+                            keep.add(key);
+                            // ASCII block ID in both headers, plus a data descriptor for deflate.
+                            retained += entry.getCompressedSize() + 30 + 46 + 2L * key.length()
+                                    + (entry.getMethod() == ZipEntry.DEFLATED ? 16 : 0);
                         }
-                        for (String key : keep) {
-                            byte[] bytes = packs.read(key, -1);
-                            writer.put(key, bytes, bytes.length);
-                        }
-                        retire.add(file);
+                        if (keep.size() == zip.size()) continue;
                     }
+                    freed += file.length() - retained;
+                    rewritten += keep.size();
+                    if (!apply) continue;
+                    for (String key : keep) {
+                        byte[] bytes = packs.read(key, -1);
+                        writer.put(key, bytes, bytes.length);
+                    }
+                    retire.add(file);
                 }
+            }
+            if (apply) {
                 writer.finish();
                 if (!b.file.delete()) throw new Conflict();
                 writer.pending.clear();
                 for (File f : retire) f.delete(); // Stale packs are collected by the next sweep.
             }
-            return null;
-        });
+        }
+        return new Deletion(freed - 22L * ((rewritten + PACK - 1L) / PACK), false);
     }
 }

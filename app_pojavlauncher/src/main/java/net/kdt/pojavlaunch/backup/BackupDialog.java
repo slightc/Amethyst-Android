@@ -201,6 +201,7 @@ public final class BackupDialog {
         int height = Math.min(560, config.screenHeightDp - (config.screenHeightDp < 420 ? 12 : 24));
         wide = width >= 620;
         if (width < (incremental ? 660 : 520) * config.fontScale) {
+            summary.setMaxLines(2);
             header.setOrientation(LinearLayout.VERTICAL);
             header.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
             folder.setText(null);
@@ -324,7 +325,8 @@ public final class BackupDialog {
             String key = label(item) + (item.snapshot == null ? "" : " " + item.snapshot.folder);
             if (key.toLowerCase(Locale.ROOT).contains(query)) visible.add(item);
         }
-        summary.setText(text(R.string.backup_count, all.size(), Formatter.formatFileSize(activity, total)));
+        summary.setText(text(R.string.backup_count, all.size(),
+                ui.label("Total ", "总占用 ", "總佔用 ") + size(total)));
         placeholder.setText(all.isEmpty() ? R.string.backup_empty : R.string.backup_no_results);
         if (all.isEmpty() && incremental) placeholder.setText(ui.create() + "\n" + ui.initial());
         placeholder.setVisibility(visible.isEmpty() ? View.VISIBLE : View.GONE);
@@ -335,11 +337,30 @@ public final class BackupDialog {
         rows.notifyDataSetChanged();
     }
 
-    private String details(Backup item) {
+    private String size(long bytes) {
+        return Formatter.formatFileSize(activity, bytes);
+    }
+
+    private String timestamp(Backup item) {
         Date time = new Date(item.modified);
-        return DateFormat.getDateFormat(activity).format(time) + "  " + DateFormat.format("HH:mm:ss", time)
-                + "  ·  " + (item.snapshot == null ? "" : "+")
-                + Formatter.formatFileSize(activity, item.size + (item.snapshot == null ? 0 : item.snapshot.added));
+        return DateFormat.getDateFormat(activity).format(time) + "  " + DateFormat.format("HH:mm:ss", time);
+    }
+
+    private String details(Backup item) {
+        String time = timestamp(item);
+        if (item.snapshot == null) return time + "  ·  " + size(item.size);
+        if (item.snapshot.folder.isEmpty()) return time;
+        return time + "  ·  " + ui.label("Added ", "新增 ", "新增 ") + size(item.addedBytes());
+    }
+
+    private String snapshotDetails(Backup item) {
+        Snapshots.Info info = item.snapshot;
+        String heading = ui.type(info) + "  ·  " + timestamp(item);
+        if (info.folder.isEmpty()) return heading;
+        return heading + "\n" + ui.label("World size ", "世界大小 ", "世界大小 ") + size(info.full)
+                + "\n" + ui.label("Added at creation ", "创建时新增 ", "建立時新增 ") + size(item.addedBytes())
+                + "\n" + ui.label("All snapshots of this world ", "该世界快照总占用 ", "此世界快照總佔用 ")
+                + size(info.poolBytes);
     }
 
     private final class Rows extends BaseAdapter {
@@ -432,9 +453,7 @@ public final class BackupDialog {
                     target.setVisibility(View.VISIBLE);
                 }
                 path.setText(item.snapshot == null ? (world == null ? "" : label(item) + "\n") + details(item)
-                        : ui.type(item.snapshot) + "  ·  "
-                        + ui.label("World ", "世界大小 ", "世界大小 ") + Formatter.formatFileSize(activity, item.snapshot.full)
-                        + "\n" + details(item) + ui.label(" at creation", "（创建时新增）", "（建立時新增）"));
+                        : snapshotDetails(item));
                 actions();
                 if (restore && world != null && world.folder != null) confirmRestore();
             });
@@ -460,20 +479,23 @@ public final class BackupDialog {
         secondary.setText(R.string.backup_copy);
         secondary.setOnClickListener(v -> copy(world));
         delete.setVisibility(View.VISIBLE);
-        delete.setOnClickListener(v -> {
-            Backup item = selected;
-            String message = text(R.string.backup_confirm_delete, label(item));
+        delete.setOnClickListener(v -> confirmDelete(selected));
+    }
+
+    private void confirmDelete(Backup item) {
+        run(R.string.backup_reading, () -> store.previewDelete(item), estimate -> {
+            if (item != selected) return;
+            String message = ui.label("Estimated space freed ", "预计释放空间 ", "預計釋放空間 ")
+                    + size(estimate.freed) + "\n" + text(R.string.backup_confirm_delete, label(item));
             if (item.snapshot != null) {
-                int count = 0;
-                for (Backup b : all) if (b.snapshot != null && b.snapshot.folder.equals(item.snapshot.folder)) count++;
-                message += "\n" + (count == 1
-                        ? ui.label("Last snapshot. Next time a full snapshot will be needed. ZIPs are kept.",
+                message += "\n" + (estimate.lastSnapshot
+                        ? ui.label("Last snapshot. The next backup starts fresh. ZIPs are kept.",
                             "这是该世界最后一份快照。下次将重新全量保存，旧 ZIP 不受影响。",
                             "這是該世界最後一份快照。下次將重新完整儲存，舊 ZIP 不受影響。")
-                        : ui.label("Other snapshots keep shared data.", "只回收未共享的数据。", "只回收未共用的資料。"));
+                        : ui.label("Other snapshots keep their shared data.",
+                            "其他快照仍可恢复，共享数据会保留。", "其他快照仍可還原，共用資料會保留。"));
             }
-            confirm(message, R.string.backup_delete_forever,
-                    () -> remove(item));
+            confirm(message, R.string.backup_delete_forever, () -> remove(item));
         });
     }
 

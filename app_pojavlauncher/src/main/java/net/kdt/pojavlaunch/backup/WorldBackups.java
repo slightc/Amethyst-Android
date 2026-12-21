@@ -34,6 +34,20 @@ final class WorldBackups {
             modified = file.lastModified();
             size = file.length();
         }
+
+        long addedBytes() {
+            return size + (snapshot == null ? 0 : snapshot.added);
+        }
+    }
+
+    static final class Deletion {
+        final long freed;
+        final boolean lastSnapshot;
+
+        Deletion(long freed, boolean lastSnapshot) {
+            this.freed = Math.max(0, freed);
+            this.lastSnapshot = lastSnapshot;
+        }
     }
 
     static final class World {
@@ -126,6 +140,11 @@ final class WorldBackups {
         if (!file.equals(item.file) || !file.isFile() || file.length() != item.size
                 || file.lastModified() != item.modified) throw new Conflict();
         return file;
+    }
+
+    Deletion previewDelete(Backup item) throws IOException {
+        if (item.snapshot == null) return new Deletion(checked(item).length(), false);
+        return new Snapshots(child(game, "backups")).previewDelete(item);
     }
 
     void delete(Backup item) throws IOException {

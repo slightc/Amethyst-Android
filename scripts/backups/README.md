@@ -11,9 +11,20 @@ overwriting a world.
 
 The first snapshot reads the current save, independent of old ZIP files. After
 the last snapshot of that world is deleted, the next one starts from scratch.
-The manager lists both formats even when the switch is off. A row's +size is
-the cost at creation, including its manifest. The header counts each shared
-pack once. Drop an individual snapshot using the manager, never by removing
+The manager lists both formats even when the switch is off.
+All captures are labeled Snapshot.
+Added includes the manifest and new packs written at creation. This number
+stays fixed after other snapshots are deleted. The header counts all ZIPs
+and each snapshot file once. Details also show the current total for this
+world's snapshots, excluding ZIPs. Totals are file lengths, excluding
+filesystem allocation overhead.
+
+The delete preview reads surviving manifests and ZIP directories on demand.
+It estimates the net reduction after rewriting partially shared packs, using
+current compressed sizes. Compression differences or concurrent changes can
+affect the result. Deletion checks references again under the lock.
+
+Drop an individual snapshot using the manager, never by removing
 a pack in a file browser. When moving backups between devices, include the
 entire hidden directory under backups, or keep a standalone ZIP.
 
