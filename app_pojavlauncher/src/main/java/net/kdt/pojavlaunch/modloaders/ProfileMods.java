@@ -10,6 +10,8 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Set;
+import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,9 +43,10 @@ public final class ProfileMods {
         return HandheldPack.isHandheld(profile) || hasLocalJar(profile, "controlify(?:[-+_].*)?");
     }
 
-    public static boolean sodiumEnabled(MinecraftProfile profile) {
-        if (profile.sodiumSupport != null) return profile.sodiumSupport;
-        return hasLocalJar(profile, "sodium(?:[-+_](?:fabric|mc|[0-9]).*)?");
+    public static boolean enabled(MinecraftProfile profile, PerformanceMod mod) {
+        Boolean value = mod.setting(profile);
+        if (value != null) return value;
+        return hasLocalJar(profile, mod.id + "(?:[-+_](?:fabric|mc|[0-9]).*)?");
     }
 
     private static boolean hasLocalJar(MinecraftProfile profile, String pattern) {
@@ -54,7 +57,7 @@ public final class ProfileMods {
         return existing != null && existing.length > 0;
     }
 
-    static Map<String, FabricRequirements> present(File directory, boolean controller, boolean sodium)
+    static Map<String, FabricRequirements> present(File directory, Set<String> requested)
             throws IOException {
         Map<String, FabricRequirements> result = new LinkedHashMap<>();
         File[] files = directory.listFiles(file -> file.isFile() && !file.isHidden() && file.getName().endsWith(".jar"));
@@ -67,11 +70,11 @@ public final class ProfileMods {
                 continue;
             }
             if (meta == null) continue;
-            if (controller && ("midnightcontrols".equals(meta.id) || "controllable".equals(meta.id))) {
+            if (requested.contains(CONTROL) && ("midnightcontrols".equals(meta.id) || "controllable".equals(meta.id))) {
                 throw new IOException("Controlify conflicts with " + file.getName());
             }
-            if (SODIUM.equals(meta.id) ? !sodium : !controller) continue;
-            if (Arrays.asList(ORDER).contains(meta.id) && result.put(meta.id, meta) != null) {
+            if (Arrays.asList(ORDER).contains(meta.id) && !requested.contains(meta.id)) continue;
+            if (result.put(meta.id, meta) != null && requested.contains(meta.id)) {
                 throw new IOException("Duplicate Fabric mod: " + meta.id);
             }
         }
@@ -80,63 +83,75 @@ public final class ProfileMods {
 
     /** Return true only when the draft needs installation. Switching off is always offline. */
     public static boolean prepare(MinecraftProfile draft, MinecraftProfile original, String version,
-                                  boolean controller, boolean sodium) {
+                                  boolean controller, Set<PerformanceMod> selected) {
         boolean same = original != null && version.equals(base(original))
                 && Objects.equals(original.gameDir, draft.gameDir);
         boolean hadController = same && controllerEnabled(original);
-        boolean hadSodium = same && sodiumEnabled(original);
-        boolean install = (controller && !hadController) || (sodium && !hadSodium);
-        boolean keepLoader = same && (controller || sodium);
+        boolean install = controller && !hadController;
+        boolean keepLoader = same && (controller || !selected.isEmpty());
         draft.lastVersionId = keepLoader ? original.lastVersionId : version;
         draft.modBaseVersion = keepLoader ? original.modBaseVersion : null;
         draft.controllerJars = controller && hadController ? original.controllerJars : null;
-        draft.sodiumJar = sodium && hadSodium ? original.sodiumJar : null;
-        // Preserve the legacy auto-detection state on unrelated edits.
         draft.controllerSupport = same && controller == hadController
                 ? original.controllerSupport : Boolean.valueOf(controller);
-        draft.sodiumSupport = same && sodium == hadSodium
-                ? original.sodiumSupport : Boolean.valueOf(sodium);
-        if (!supports(version)) draft.sodiumSupport = null;
+        for (PerformanceMod mod : PerformanceMod.values()) {
+            boolean want = selected.contains(mod);
+            boolean had = same && enabled(original, mod);
+            install |= want && !had;
+            // Preserve automatic detection on unrelated edits to legacy profiles.
+            Boolean setting = same && want == had ? mod.setting(original) : Boolean.valueOf(want);
+            mod.save(draft, supports(version) ? setting : null, want && had ? mod.jar(original) : null);
+        }
         return install;
     }
 
     /** Only the draft changes. Publish it after every download and validation succeeds. */
-    public static String install(MinecraftProfile draft, boolean controller, boolean sodium,
+    public static String install(MinecraftProfile draft, boolean controller, Set<PerformanceMod> selected,
                                  HandheldPack.Progress progress) throws IOException {
         String original = base(draft);
         String version = AsyncMinecraftDownloader.normalizeVersionId(draft.lastVersionId);
         Matcher fabric = FABRIC.matcher(version);
         String game = fabric.matches() ? fabric.group(2) : version;
         if (!game.matches(GAME)) throw new IOException("Select a Minecraft release or Fabric version");
+        Set<String> requested = new LinkedHashSet<>();
+        if (controller) requested.addAll(Arrays.asList(API, YACL, CONTROL, MENU));
+        for (PerformanceMod mod : selected) requested.add(mod.id);
         Map<String, FabricRequirements> installed = FABRIC.matcher(original).matches()
-                ? present(new File(Tools.getGameDirPath(draft), "mods"), controller, sodium)
+                ? present(new File(Tools.getGameDirPath(draft), "mods"), requested)
                 : new LinkedHashMap<>();
-        // Keep the other switch pinned when adding a mod to a working profile.
+        // Keep working components pinned when adding a mod to an existing profile.
         List<String> files = new ArrayList<>();
         if (controller && draft.controllerJars != null && !installed.containsKey(CONTROL)) {
             for (String name : draft.controllerJars) {
                 if (reuse(installed, name, "Controlify")) files.add(name);
             }
         }
-        String sodiumFile = null;
-        if (sodium && draft.sodiumJar != null && reuse(installed, draft.sodiumJar, "Sodium")) {
-            sodiumFile = draft.sodiumJar;
+        for (PerformanceMod mod : selected) {
+            String pinned = mod.jar(draft);
+            if (installed.containsKey(mod.id)) pinned = null;
+            if (pinned != null) {
+                reuse(installed, pinned, mod.label);
+                if (!installed.containsKey(mod.id)) throw new IOException("Wrong artifact for " + mod.label);
+            }
+            mod.save(draft, true, pinned);
         }
-        boolean needController = controller && !installed.containsKey(CONTROL);
-        boolean needSodium = sodium && !installed.containsKey(SODIUM);
+
+        Set<String> missing = new LinkedHashSet<>();
+        if (controller && !installed.containsKey(CONTROL)) missing.addAll(Arrays.asList(API, YACL, CONTROL, MENU));
+        for (PerformanceMod mod : selected) if (!installed.containsKey(mod.id)) missing.add(mod.id);
         StringBuilder result = new StringBuilder();
         String effective = version;
-        if (needController || needSodium) {
+        if (!missing.isEmpty()) {
             progress.update(0, "Fabric");
-            HandheldPack pack = HandheldCatalog.load(false, !needController)
-                    .forProfile(game, needController, needSodium);
+            HandheldPack pack = HandheldCatalog.load(false, missing).forProfile(game, missing);
             pack.installLoader();
             effective = pack.versionId;
-            Map<Release, File> downloads = pack.resolve(needController, needSodium, installed, progress);
+            Map<Release, File> downloads = pack.resolve(missing, installed, progress);
             for (Map.Entry<Release, File> entry : downloads.entrySet()) {
                 Release release = entry.getKey();
                 String file = entry.getValue().getName();
-                if (SODIUM.equals(release.id)) sodiumFile = file;
+                PerformanceMod mod = PerformanceMod.find(release.id);
+                if (mod != null) mod.save(draft, true, file);
                 else files.add(file);
                 if (release.beta) result.append(release.description()).append(' ');
             }
@@ -145,8 +160,6 @@ public final class ProfileMods {
         draft.lastVersionId = effective;
         draft.controllerJars = controller ? files.toArray(new String[0]) : null;
         draft.controllerSupport = controller;
-        draft.sodiumJar = sodiumFile;
-        draft.sodiumSupport = sodium;
         return result.toString().trim();
     }
 
@@ -160,8 +173,10 @@ public final class ProfileMods {
     }
 
     public static boolean isolated(MinecraftProfile profile) {
-        return (Boolean.TRUE.equals(profile.controllerSupport) || Boolean.TRUE.equals(profile.sodiumSupport))
-                && profile.modBaseVersion != null && !FABRIC.matcher(profile.modBaseVersion).matches();
+        if (profile.modBaseVersion == null || FABRIC.matcher(profile.modBaseVersion).matches()) return false;
+        if (Boolean.TRUE.equals(profile.controllerSupport)) return true;
+        for (PerformanceMod mod : PerformanceMod.values()) if (Boolean.TRUE.equals(mod.setting(profile))) return true;
+        return false;
     }
 
     public static void addArguments(MinecraftProfile profile, List<String> args) throws IOException {
@@ -203,7 +218,9 @@ public final class ProfileMods {
         } else {
             List<String> disabled = new ArrayList<>();
             if (Boolean.FALSE.equals(profile.controllerSupport)) disabled.add(CONTROL);
-            if (Boolean.FALSE.equals(profile.sodiumSupport)) disabled.add(SODIUM);
+            for (PerformanceMod mod : PerformanceMod.values()) {
+                if (Boolean.FALSE.equals(mod.setting(profile))) disabled.add(mod.id);
+            }
             if (!disabled.isEmpty()) args.add("-Dfabric.debug.disableModIds=" + String.join(",", disabled));
         }
         List<String> paths = new ArrayList<>();
@@ -213,8 +230,9 @@ public final class ProfileMods {
                 paths.add(ControlifyMerchantFix.forLaunch(fabric.group(2), jar).getAbsolutePath());
             }
         }
-        if (Boolean.TRUE.equals(profile.sodiumSupport) && profile.sodiumJar != null) {
-            paths.add(artifactPath(profile.sodiumJar, "Sodium"));
+        for (PerformanceMod mod : PerformanceMod.values()) {
+            if (Boolean.TRUE.equals(mod.setting(profile)) && mod.jar(profile) != null)
+                paths.add(artifactPath(mod.jar(profile), mod.label));
         }
         if (!paths.isEmpty()) args.add("-Dfabric.addMods=" + String.join(File.pathSeparator, paths));
     }

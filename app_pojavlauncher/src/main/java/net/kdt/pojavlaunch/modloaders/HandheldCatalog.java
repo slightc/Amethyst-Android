@@ -17,6 +17,10 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,10 +30,10 @@ import java.util.concurrent.TimeUnit;
 public final class HandheldCatalog {
     static final String API = "fabric-api", YACL = "yet_another_config_lib_v3",
             SODIUM = "sodium", CONTROL = "controlify", MENU = "modmenu";
-    static final String[] ORDER = {API, YACL, SODIUM, CONTROL, MENU};
-    private static final String[] PROJECTS = {"P7dR8mSH", "1eAoo2KR", "AANobbMI", "DOUdJVEm", "mOgUt4GM"};
-    private static final String[] SLUGS = {"fabric-api", "yacl", "sodium", "controlify", "mOgUt4GM"};
-    private static final String[] LABELS = {"Fabric API", "YACL", "Sodium", "Controlify", "Mod Menu"};
+    static final String[] ORDER = {API, YACL, SODIUM, CONTROL, MENU, "lithium", "ferritecore", "immediatelyfast"};
+    private static final String[] PROJECTS = {"P7dR8mSH", "1eAoo2KR", "AANobbMI", "DOUdJVEm", "mOgUt4GM", "gvQqBUqZ", "uXXizFIs", "5ZwdcRci"};
+    private static final String[] SLUGS = {"fabric-api", "yacl", "sodium", "controlify", "mOgUt4GM", "lithium", "ferrite-core", "immediatelyfast"};
+    private static final String[] LABELS = {"Fabric API", "YACL", "Sodium", "Controlify", "Mod Menu", "Lithium", "FerriteCore", "ImmediatelyFast"};
     private static final String META = "https://meta.fabricmc.net/v2/versions/";
     private static final String MODRINTH = "https://api.modrinth.com/v2/project/";
     static final String CDN = "https://cdn.modrinth.com/data/";
@@ -38,17 +42,23 @@ public final class HandheldCatalog {
     private final Map<String, HandheldPack> games = new LinkedHashMap<>();
     public final boolean stale;
 
+    static final Set<String> PRESET = Collections.unmodifiableSet(
+            new LinkedHashSet<>(Arrays.asList(API, YACL, SODIUM, CONTROL, MENU)));
+
     public List<HandheldPack> presets() {
         List<HandheldPack> result = new ArrayList<>();
-        for (HandheldPack pack : games.values()) if (pack.available(true, true)) result.add(pack);
+        for (HandheldPack pack : games.values()) if (pack.available(PRESET)) result.add(pack);
         return result;
     }
 
-    HandheldPack forProfile(String game, boolean controller, boolean sodium) throws IOException {
+    HandheldPack forProfile(String game, Set<String> requested) throws IOException {
         HandheldPack pack = games.get(game);
-        if (pack == null || !pack.available(controller, sodium)) {
-            throw new IOException("No compatible Fabric" + (controller ? " + Controlify" : "")
-                    + (sodium ? " + Sodium" : "") + " release for " + game);
+        if (pack == null) throw new IOException("No Fabric release for Minecraft " + game);
+        for (String id : requested) {
+            if (!MENU.equals(id) && !pack.available(Collections.singleton(id))) {
+                throw new IOException("No compatible " + LABELS[Arrays.asList(ORDER).indexOf(id)]
+                        + " for Minecraft " + game);
+            }
         }
         return pack;
     }
@@ -91,7 +101,7 @@ public final class HandheldCatalog {
         }
     }
 
-    private HandheldCatalog(JsonObject data, boolean stale, boolean sodiumOnly) throws IOException {
+    private HandheldCatalog(JsonObject data, boolean stale, Set<String> requested) throws IOException {
         this.stale = stale;
         String loader = data.get("loader").getAsString();
         if (!loader.matches("[0-9]+\\.[0-9]+\\.[0-9]+")) throw new IOException("Invalid Fabric Loader");
@@ -100,7 +110,7 @@ public final class HandheldCatalog {
             if (game.matches(GAME)) games.put(game, new HandheldPack(game, loader));
         }
         for (int i = 0; i < ORDER.length; i++) {
-            if (sodiumOnly && !SODIUM.equals(ORDER[i])) continue;
+            if (!requested.contains(ORDER[i])) continue;
             for (JsonElement element : data.getAsJsonArray(ORDER[i])) {
                 JsonObject item = element.getAsJsonObject();
                 Release mod;
@@ -117,10 +127,8 @@ public final class HandheldCatalog {
             }
         }
         for (HandheldPack pack : games.values()) pack.sort();
-        for (HandheldPack pack : games.values()) {
-            if (pack.available(!sodiumOnly, true)) return;
-        }
-        throw new IOException("No compatible Fabric releases");
+        for (HandheldPack pack : games.values()) if (pack.available(requested)) return;
+        throw new IOException("No compatible Fabric releases for " + requested);
     }
 
     private static JsonArray request(String address) throws IOException {
@@ -135,7 +143,7 @@ public final class HandheldCatalog {
         }
     }
 
-    private static JsonObject fetch(boolean sodiumOnly) throws IOException {
+    private static JsonObject fetch(Set<String> requested) throws IOException {
         JsonObject data = new JsonObject();
         JsonArray games = new JsonArray();
         for (JsonElement v : request(META + "game")) {
@@ -151,7 +159,7 @@ public final class HandheldCatalog {
             }
         }
         for (int i = 0; i < ORDER.length; i++) {
-            if (sodiumOnly && !SODIUM.equals(ORDER[i])) continue;
+            if (!requested.contains(ORDER[i])) continue;
             JsonArray releases = new JsonArray();
             String url = MODRINTH + SLUGS[i] + "/version?loaders=%5B%22fabric%22%5D";
             for (JsonElement element : request(url)) {
@@ -180,25 +188,30 @@ public final class HandheldCatalog {
 
     /** Call only on a worker. The on-disk cache is populated solely from the upstream services. */
     public static HandheldCatalog load(boolean refresh) throws IOException {
-        return load(refresh, false);
+        return load(refresh, PRESET);
     }
 
-    // Standalone Sodium needs no Controlify, YACL, Fabric API or Mod Menu listings.
-    static synchronized HandheldCatalog load(boolean refresh, boolean sodiumOnly) throws IOException {
-        File cache = new File(Tools.DIR_CACHE, sodiumOnly ? "sodium-online-v1.json" : "handheld-online-v1.json");
+    // Fetch only requested projects. Keep the two existing offline caches usable.
+    static synchronized HandheldCatalog load(boolean refresh, Set<String> requested) throws IOException {
+        int mask = 0;
+        for (int i = 0; i < ORDER.length; i++) if (requested.contains(ORDER[i])) mask |= 1 << i;
+        String filename = requested.equals(PRESET) ? "handheld-online-v1.json"
+                : requested.equals(Collections.singleton(SODIUM)) ? "sodium-online-v1.json"
+                : "profile-mods-v1-" + mask + ".json";
+        File cache = new File(Tools.DIR_CACHE, filename);
         HandheldCatalog cached = null;
         if (cache.isFile()) {
             try (InputStreamReader reader = new InputStreamReader(new FileInputStream(cache), StandardCharsets.UTF_8)) {
                 boolean expired = refresh || System.currentTimeMillis() - cache.lastModified() >= TTL;
-                cached = new HandheldCatalog(JsonParser.parseReader(reader).getAsJsonObject(), expired, sodiumOnly);
+                cached = new HandheldCatalog(JsonParser.parseReader(reader).getAsJsonObject(), expired, requested);
                 if (!expired) return cached;
             } catch (IOException | RuntimeException ignored) {
                 // An interrupted or obsolete cache can be rebuilt from the API.
             }
         }
         try {
-            JsonObject data = fetch(sodiumOnly);
-            HandheldCatalog catalog = new HandheldCatalog(data, false, sodiumOnly);
+            JsonObject data = fetch(requested);
+            HandheldCatalog catalog = new HandheldCatalog(data, false, requested);
             File temp = new File(cache.getPath() + ".tmp");
             try {
                 try (OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(temp), StandardCharsets.UTF_8)) {

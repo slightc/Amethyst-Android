@@ -16,12 +16,13 @@ import java.util.zip.ZipFile;
 final class FabricRequirements {
     final String id;
     final String version;
-    private final JsonObject depends;
+    private final JsonObject depends, breaks;
 
     private FabricRequirements(JsonObject json) {
         id = json.get("id").getAsString();
         version = json.get("version").getAsString();
         depends = json.getAsJsonObject("depends");
+        breaks = json.getAsJsonObject("breaks");
     }
 
     static FabricRequirements read(File file) throws IOException {
@@ -38,12 +39,17 @@ final class FabricRequirements {
     }
 
     String conflict(Map<String, String> available) {
-        if (depends != null) {
-            for (Map.Entry<String, String> entry : available.entrySet()) {
-                JsonElement rule = depends.get(entry.getKey());
-                if (rule != null && !matches(entry.getValue(), rule)) {
-                    return id + " " + version + " requires " + entry.getKey() + " " + rule + " (found " + entry.getValue() + ")";
-                }
+        for (Map.Entry<String, String> entry : available.entrySet()) {
+            String mod = entry.getKey();
+            JsonElement rule = depends == null ? null : depends.get(mod);
+            if (rule != null && !matches(entry.getValue(), rule)) {
+                return id + " " + version + " requires " + mod + " " + rule + " (found " + entry.getValue() + ")";
+            }
+            // Reject unconditional conflicts such as ImmediatelyFast + VulkanMod.
+            // Leave complex negative version predicates to Fabric's full parser.
+            JsonElement conflict = breaks == null ? null : breaks.get(mod);
+            if (conflict != null && conflict.isJsonPrimitive() && "*".equals(conflict.getAsString())) {
+                return id + " " + version + " conflicts with " + mod;
             }
         }
         return null;

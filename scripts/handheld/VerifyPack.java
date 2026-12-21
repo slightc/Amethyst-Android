@@ -26,6 +26,8 @@ import java.util.Set;
  * Minecraft version, Java major version and an optional fourth argument to require Mod Menu.
  * Pass the profile's fabric.* JVM properties, plus -DnoSodium=true for controller-only installs
  * or -DsodiumOnly=true to verify standalone Sodium without controller dependencies.
+ * For a custom profile, -DperformanceMods=lithium,ferritecore selects the exact expected
+ * set of performance mods. Combine with -DsodiumOnly=true for a profile without Controlify.
  * Use -Doff=true to verify that Controlify is disabled in an existing handheld profile.
  */
 public class VerifyPack {
@@ -61,6 +63,15 @@ public class VerifyPack {
         if (Boolean.getBoolean("off")) excluded.add("controlify");
         if (Boolean.getBoolean("sodiumOnly")) {
             excluded.addAll(List.of("controlify", "fabric-api", "yet_another_config_lib_v3", "modmenu"));
+        }
+        String performance = System.getProperty("performanceMods");
+        if (performance != null) {
+            var supported = Set.of("sodium", "lithium", "ferritecore", "immediatelyfast");
+            var expected = performance.isEmpty() ? Set.<String>of() : Set.of(performance.split(","));
+            if (!supported.containsAll(expected)) throw new IllegalArgumentException(performance);
+            excluded.addAll(supported);
+            excluded.removeAll(expected);
+            required.addAll(expected);
         }
         required.removeAll(excluded);
         for (var mod : resolved) {

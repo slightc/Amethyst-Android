@@ -59,11 +59,9 @@ public final class HandheldPack {
         }
     }
 
-    boolean available(boolean controller, boolean sodium) {
-        if (!controller) return sodium && !choices.get(SODIUM).isEmpty();
-        for (String id : ORDER) {
-            if (MENU.equals(id) || (!sodium && SODIUM.equals(id))) continue;
-            if (choices.get(id).isEmpty()) return false;
+    boolean available(Set<String> requested) {
+        for (String id : requested) {
+            if (!MENU.equals(id) && choices.get(id).isEmpty()) return false;
         }
         return true;
     }
@@ -166,7 +164,7 @@ public final class HandheldPack {
     }
 
     /** Use already installed mods as fixed inputs. Only the returned files need to be added. */
-    Map<Release, File> resolve(boolean controller, boolean sodium,
+    Map<Release, File> resolve(Set<String> requested,
                                Map<String, FabricRequirements> existing,
                                Progress progress) throws IOException {
         Map<String, String> versions = new LinkedHashMap<>();
@@ -177,11 +175,10 @@ public final class HandheldPack {
         Map<String, String> pins = new LinkedHashMap<>();
         int n = 0;
         for (String id : ORDER) {
-            if (!controller && !SODIUM.equals(id)) continue;
-            if ((!sodium && SODIUM.equals(id)) || (MENU.equals(id) && !pins.containsKey(MENU))) continue;
+            if (!requested.contains(id) || (MENU.equals(id) && !pins.containsKey(MENU))) continue;
             if (existing.containsKey(id)) continue;
             String error = "No compatible " + id + " for Minecraft " + game;
-            int percent = ++n * 15;
+            int percent = ++n * 90 / requested.size();
             List<Release> options = pins.get(id) == null ? candidates(id) : choices.get(id);
             for (Release mod : options) {
                 if (pins.get(id) != null && !mod.key.equals(pins.get(id))) continue;
@@ -234,7 +231,7 @@ public final class HandheldPack {
         installLoader();
         File mods = new File(instance, "mods");
         FileUtils.ensureDirectory(mods);
-        Map<String, FabricRequirements> installed = ProfileMods.present(mods, true, true);
+        Map<String, FabricRequirements> installed = ProfileMods.present(mods, PRESET);
         // Repair only recognized artifacts inside our own marked instance.
         for (List<Release> releases : choices.values()) {
             for (Release release : releases) {
@@ -244,7 +241,7 @@ public final class HandheldPack {
                 installed.put(release.id, FabricRequirements.read(file));
             }
         }
-        Map<Release, File> downloads = resolve(true, true, installed, progress);
+        Map<Release, File> downloads = resolve(PRESET, installed, progress);
         StringBuilder summary = new StringBuilder();
         for (Map.Entry<Release, File> entry : downloads.entrySet()) {
             Release release = entry.getKey();

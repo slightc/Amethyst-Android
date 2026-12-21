@@ -1,6 +1,8 @@
 package net.kdt.pojavlaunch.value.launcherprofiles;
 
 import androidx.annotation.Keep;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import com.google.gson.annotations.SerializedName;
 
 @Keep
@@ -24,12 +26,14 @@ public class MinecraftProfile {
 	public boolean useANGLE;
 	// Null means a pre-toggle profile. Leave its original Fabric behavior untouched.
 	public Boolean controllerSupport;
-	// Both switches share a loader. Read profiles saved by the original controller toggle.
+	// All managed mods share a loader. Read profiles saved by the original controller toggle.
 	@SerializedName(value = "modBaseVersion", alternate = "controllerBaseVersion")
 	public String modBaseVersion;
 	public Boolean sodiumSupport;
 	public boolean incrementalBackups;
 	public String sodiumJar;
+	public Map<String, Boolean> performanceMods = new LinkedHashMap<>();
+	public Map<String, String> performanceJars = new LinkedHashMap<>();
 	public String[] controllerJars;
 	public String controlFile;
 	public MinecraftResolution[] resolution;
@@ -72,6 +76,8 @@ public class MinecraftProfile {
 		sodiumSupport = profile.sodiumSupport;
 		incrementalBackups = profile.incrementalBackups;
 		sodiumJar = profile.sodiumJar;
+		if (profile.performanceMods != null) performanceMods.putAll(profile.performanceMods);
+		if (profile.performanceJars != null) performanceJars.putAll(profile.performanceJars);
 		controllerJars = profile.controllerJars == null ? null : profile.controllerJars.clone();
 	}
 }

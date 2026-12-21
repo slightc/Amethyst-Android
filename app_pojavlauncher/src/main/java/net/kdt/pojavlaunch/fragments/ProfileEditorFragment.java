@@ -16,6 +16,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -23,6 +24,7 @@ import androidx.appcompat.widget.SwitchCompat;
 import com.kdt.mcgui.ProgressLayout;
 import net.kdt.pojavlaunch.PojavApplication;
 import net.kdt.pojavlaunch.modloaders.ProfileMods;
+import net.kdt.pojavlaunch.modloaders.PerformanceMod;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.annotation.NonNull;
@@ -49,6 +51,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 
 public class ProfileEditorFragment extends Fragment implements CropperUtils.CropperListener{
@@ -61,7 +65,8 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
     private Button mSaveButton, mDeleteButton, mControlSelectButton, mGameDirButton, mVersionSelectButton;
     private Spinner mDefaultRuntime, mDefaultRenderer;
     private CheckBox mUseANGLE;
-    private SwitchCompat controller, sodium, snapshots;
+    private SwitchCompat controller, snapshots;
+    private final EnumMap<PerformanceMod, SwitchCompat> performance = new EnumMap<>(PerformanceMod.class);
     private TextView controllerNote, sodiumNote;
     private EditText mDefaultName, mDefaultJvmArgument;
     private TextView mDefaultPath, mDefaultVersion, mDefaultControl;
@@ -167,6 +172,8 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
                 mTempProfile.modBaseVersion = null;
                 mTempProfile.sodiumJar = null;
                 mTempProfile.sodiumSupport = null;
+                mTempProfile.performanceMods.clear();
+                mTempProfile.performanceJars.clear();
                 mTempProfile.controllerJars = null;
                 mTempProfile.controllerSupport = null;
             }
@@ -210,7 +217,9 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         String base = ProfileMods.base(mTempProfile);
         mDefaultVersion.setText(base);
         controller.setChecked(ProfileMods.controllerEnabled(mTempProfile));
-        sodium.setChecked(ProfileMods.sodiumEnabled(mTempProfile));
+        for (PerformanceMod mod : PerformanceMod.values()) {
+            performance.get(mod).setChecked(ProfileMods.enabled(mTempProfile, mod));
+        }
         snapshots.setChecked(mTempProfile.incrementalBackups);
         snapshots.setOnCheckedChangeListener((v, checked) -> mTempProfile.incrementalBackups = checked);
         updateModAvailability(base);
@@ -252,9 +261,10 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         mUseANGLE = view.findViewById(R.id.vprof_editor_profile_angle);
         controller = view.findViewById(R.id.vprof_controller_support);
         controllerNote = view.findViewById(R.id.vprof_controller_note);
-        sodium = view.findViewById(R.id.vprof_sodium_support);
+        SwitchCompat sodium = view.findViewById(R.id.vprof_sodium_support);
         sodiumNote = view.findViewById(R.id.vprof_sodium_note);
         snapshots = net.kdt.pojavlaunch.backup.SnapshotUi.attach(sodiumNote);
+        bindPerformanceMods(sodium);
         mDefaultVersion = view.findViewById(R.id.vprof_editor_version_spinner);
 
         mDefaultPath = view.findViewById(R.id.vprof_editor_path);
@@ -269,15 +279,69 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         mProfileIcon = view.findViewById(R.id.vprof_editor_profile_icon);
     }
 
+    private String localized(String english, String simplified, String traditional) {
+        java.util.Locale locale = getResources().getConfiguration().locale;
+        if (!"zh".equals(locale.getLanguage())) return english;
+        return "TW".equals(locale.getCountry()) || "HK".equals(locale.getCountry())
+                || "Hant".equals(locale.getScript()) ? traditional : simplified;
+    }
+
+    private void bindPerformanceMods(SwitchCompat sodium) {
+        // Replace the single Sodium row with a group, retaining the constraint anchor.
+        ViewGroup parent = (ViewGroup) sodium.getParent();
+        LinearLayout section = new LinearLayout(sodium.getContext());
+        section.setOrientation(LinearLayout.VERTICAL);
+        section.setId(sodium.getId());
+        int index = parent.indexOfChild(sodium);
+        ViewGroup.LayoutParams params = sodium.getLayoutParams();
+        parent.removeView(sodium);
+        sodium.setId(View.NO_ID);
+        parent.addView(section, index, params);
+        TextView heading = new TextView(sodium.getContext());
+        heading.setText(localized("Performance mods", "性能优化模组", "效能最佳化模組"));
+        heading.setTextColor(sodiumNote.getTextColors());
+        heading.setTextSize(13);
+        section.addView(heading, -1, -2);
+        for (PerformanceMod mod : PerformanceMod.values()) {
+            SwitchCompat toggle = mod == PerformanceMod.SODIUM ? sodium : new SwitchCompat(sodium.getContext());
+            String purpose;
+            switch (mod) {
+                case SODIUM: purpose = localized("Terrain rendering", "地形渲染", "地形渲染"); break;
+                case LITHIUM: purpose = localized("Game logic", "游戏逻辑", "遊戲邏輯"); break;
+                case FERRITE_CORE: purpose = localized("Memory usage", "降低内存占用", "降低記憶體佔用"); break;
+                case IMMEDIATELY_FAST: purpose = localized("HUD and entities", "界面与实体渲染", "介面與實體渲染"); break;
+                default: throw new AssertionError(mod);
+            }
+            toggle.setText(mod.label + " · " + purpose);
+            toggle.setMinHeight(sodium.getMinHeight());
+            toggle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, sodium.getTextSize());
+            toggle.setTextColor(sodium.getTextColors());
+            section.addView(toggle, -1, -2);
+            performance.put(mod, toggle);
+        }
+    }
+
+    private EnumSet<PerformanceMod> selectedMods() {
+        EnumSet<PerformanceMod> selected = EnumSet.noneOf(PerformanceMod.class);
+        for (PerformanceMod mod : PerformanceMod.values()) {
+            if (performance.get(mod).isChecked()) selected.add(mod);
+        }
+        return selected;
+    }
+
     private void updateModAvailability(String version) {
         boolean supported = ProfileMods.supports(version);
         controller.setEnabled(supported);
-        sodium.setEnabled(supported);
-        if (!supported) {
-            controller.setChecked(false);
-            sodium.setChecked(false);
+        if (!supported) controller.setChecked(false);
+        for (SwitchCompat toggle : performance.values()) {
+            toggle.setEnabled(supported);
+            if (!supported) toggle.setChecked(false);
         }
-        sodiumNote.setText(supported ? R.string.sodium_support_note : R.string.controller_unsupported);
+        sodiumNote.setText(supported ? localized(
+                "Save to match each selected mod to your Minecraft version. Disable individual mods if issues occur.",
+                "保存时自动匹配 Fabric 和所选模组的版本。如遇异常，可逐项关闭排查。",
+                "儲存時自動比對 Fabric 和所選模組的版本。如遇異常，可逐項關閉排查。")
+                : getString(R.string.controller_unsupported));
         controllerNote.setText(supported ? R.string.controller_support_note : R.string.controller_unsupported);
     }
 
@@ -306,8 +370,8 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         MinecraftProfile draft = new MinecraftProfile(mTempProfile);
         draft.incrementalBackups = snapshots.isChecked();
         boolean withController = controller.isChecked();
-        boolean withSodium = sodium.isChecked();
-        if (!ProfileMods.prepare(draft, original, version, withController, withSodium)) {
+        EnumSet<PerformanceMod> selected = selectedMods();
+        if (!ProfileMods.prepare(draft, original, version, withController, selected)) {
             commit(draft);
             return;
         }
@@ -321,7 +385,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, 0, R.string.handheld_progress, "Fabric");
         PojavApplication.sExecutorService.execute(() -> {
             try {
-                String beta = ProfileMods.install(draft, withController, withSodium, (percent, name) ->
+                String beta = ProfileMods.install(draft, withController, selected, (percent, name) ->
                         ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, percent, R.string.handheld_progress, name));
                 Tools.runOnUiThread(() -> finishInstall(editor, draft, beta, null));
             } catch (Exception failure) {
@@ -334,9 +398,10 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         for (View input : new View[]{mSaveButton, mDeleteButton, mGameDirButton, mDefaultPath,
                 mVersionSelectButton, mDefaultVersion, mControlSelectButton, mDefaultControl,
                 mDefaultRuntime, mDefaultRenderer, mUseANGLE, mDefaultName, mDefaultJvmArgument,
-                mProfileIcon, controller, sodium, snapshots}) {
+                mProfileIcon, controller, snapshots}) {
             input.setEnabled(enabled);
         }
+        for (SwitchCompat toggle : performance.values()) toggle.setEnabled(enabled);
     }
 
     private void finishInstall(View editor, MinecraftProfile draft, String beta, Exception error) {
@@ -348,8 +413,10 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
             return;
         }
         if (controller.isChecked() != Boolean.TRUE.equals(draft.controllerSupport)
-                || sodium.isChecked() != Boolean.TRUE.equals(draft.sodiumSupport)
                 || !ProfileMods.base(draft).equals(mDefaultVersion.getText().toString())) return;
+        for (PerformanceMod mod : PerformanceMod.values()) {
+            if (performance.get(mod).isChecked() != ProfileMods.enabled(draft, mod)) return;
+        }
         if (!beta.isEmpty()) Toast.makeText(requireContext(), beta, Toast.LENGTH_LONG).show();
         commit(draft);
     }
