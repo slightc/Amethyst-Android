@@ -28,6 +28,7 @@ import java.util.Set;
  * or -DsodiumOnly=true to verify standalone Sodium without controller dependencies.
  * For a custom profile, -DperformanceMods=lithium,ferritecore selects the exact expected
  * set of performance mods. Combine with -DsodiumOnly=true for a profile without Controlify.
+ * Use -DcontrolifyVersion=3.5.3+mc26.1 to check the exact SDL-compatible release.
  * Use -Doff=true to verify that Controlify is disabled in an existing handheld profile.
  */
 public class VerifyPack {
@@ -74,7 +75,11 @@ public class VerifyPack {
             required.addAll(expected);
         }
         required.removeAll(excluded);
+        String controlify = System.getProperty("controlifyVersion");
         for (var mod : resolved) {
+            if (controlify != null && "controlify".equals(mod.getId())
+                    && !controlify.equals(mod.getVersion().getFriendlyString()))
+                throw new IllegalStateException("Expected Controlify " + controlify + ", got " + mod.getVersion());
             if (excluded.contains(mod.getId())) throw new IllegalStateException("Unexpected " + mod.getId());
             required.remove(mod.getId());
         }
@@ -82,3 +87,4 @@ public class VerifyPack {
         System.out.println("Verified " + args[1] + " (" + resolved.size() + " components)");
     }
 }
+

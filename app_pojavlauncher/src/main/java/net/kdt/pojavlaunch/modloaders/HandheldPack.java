@@ -50,6 +50,8 @@ public final class HandheldPack {
     }
 
     void add(Release release) {
+        if (CONTROL.equals(release.id) && Controlify26.applies(game)
+                && !Controlify26.COMPATIBLE.equals(release.sha512)) return;
         choices.get(release.id).add(release);
     }
 
@@ -114,10 +116,14 @@ public final class HandheldPack {
 
     /** Download outside mods/. Never expose rejected candidates to Fabric. */
     private static File artifact(Release mod) throws IOException {
-        File target = new File(ProfileMods.storage(), mod.sha512 + ".jar");
-        if (!matches(target, mod)) {
-            download(mod.url, target, file -> {
-                if (!matches(file, mod)) throw new IOException("SHA-512 mismatch: " + mod.filename);
+        return verifiedArtifact(mod.url, mod.sha512, mod.filename);
+    }
+
+    static File verifiedArtifact(String url, String sha512, String label) throws IOException {
+        File target = new File(ProfileMods.storage(), sha512 + ".jar");
+        if (!matchesSha512(target, sha512)) {
+            download(url, target, file -> {
+                if (!matchesSha512(file, sha512)) throw new IOException("SHA-512 mismatch: " + label);
             });
         }
         return target;

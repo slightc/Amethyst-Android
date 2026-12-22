@@ -227,12 +227,17 @@ public final class ProfileMods {
         if (Boolean.TRUE.equals(profile.controllerSupport) && profile.controllerJars != null) {
             for (String name : profile.controllerJars) {
                 File jar = new File(artifactPath(name, "Controlify"));
+                if (Controlify26.applies(fabric.group(2))) jar = Controlify26.forLaunch(jar, args);
                 paths.add(ControlifyMerchantFix.forLaunch(fabric.group(2), jar).getAbsolutePath());
             }
         }
         for (PerformanceMod mod : PerformanceMod.values()) {
             if (Boolean.TRUE.equals(mod.setting(profile)) && mod.jar(profile) != null)
                 paths.add(artifactPath(mod.jar(profile), mod.label));
+        }
+        if (Controlify26.applies(fabric.group(2)) && !Boolean.FALSE.equals(profile.controllerSupport)
+                && !isolated(profile) && HandheldPack.isHandheld(profile)) {
+            Controlify26.includePreset(new File(Tools.getGameDirPath(profile), "mods"), args, paths);
         }
         if (!paths.isEmpty()) args.add("-Dfabric.addMods=" + String.join(File.pathSeparator, paths));
     }
