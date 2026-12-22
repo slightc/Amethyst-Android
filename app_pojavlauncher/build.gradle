@@ -264,3 +264,16 @@ def snapshotAssets = tasks.register('snapshotAssets', Sync) {
 }
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/snapshotAssets'))
 tasks.named('preBuild').configure { dependsOn snapshotAssets }
+
+// Link against the exact SDL3 binary packaged by the existing SDL AAR.
+// Keep the link input out of jniLibs so AGP packages just one SDL instance.
+def controlifySdlLink = tasks.register('controlifySdlLink', Sync) {
+    from(zipTree(file('libs/SDL-release.aar'))) { include 'jni/*/libSDL3.so' }
+    into(layout.buildDirectory.dir('generated/controlifySdlLink'))
+}
+tasks.configureEach { task ->
+    if (task.name.startsWith('configureNdkBuild') || task.name.startsWith('buildNdkBuild') ||
+            task.name.startsWith('externalNativeBuild') || task.name == 'preBuild') {
+        task.dependsOn(controlifySdlLink)
+    }
+}

@@ -7,9 +7,11 @@ mod=${2:?Missing Controlify jar}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 unzip -p "$apk" lib/arm64-v8a/libSDL3.so > "$tmp/android.so"
-nm -D --defined-only "$tmp/android.so" | awk '{
+unzip -p "$apk" lib/arm64-v8a/libamethyst_controlify.so > "$tmp/bridge.so"
+readelf -d "$tmp/bridge.so" | grep -F 'Shared library: [libSDL3.so]'
+nm -D --defined-only "$tmp/android.so" "$tmp/bridge.so" | awk '{
     sub(/@.*/, "", $NF)
-    if ($NF ~ /^SDL_[A-Za-z0-9_]+$/) print "void " $NF "(void) {}"
+    if ($NF ~ /^SDL_[A-Za-z0-9_]+$/ && !seen[$NF]++) print "void " $NF "(void) {}"
 }' > "$tmp/exports.c"
 grep -q 'SDL_GetGamepads(' "$tmp/exports.c"
 cc -shared -fPIC "$tmp/exports.c" -o "$tmp/mirror.so"

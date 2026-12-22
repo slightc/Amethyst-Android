@@ -110,3 +110,12 @@ include $(BUILD_SHARED_LIBRARY)
 # delete fake libs after linked
 $(info $(shell (rm $(HERE_PATH)/../jniLibs/*/libawt_headless.so)))
 
+LOCAL_PATH := $(HERE_PATH)
+include $(CLEAR_VARS)
+LOCAL_MODULE := amethyst_controlify
+LOCAL_SRC_FILES := controlify_sdl.c
+CONTROLIFY_SDL := $(LOCAL_PATH)/../../../build/generated/controlifySdlLink/jni/$(TARGET_ARCH_ABI)/libSDL3.so
+LOCAL_LDLIBS := $(CONTROLIFY_SDL)
+LOCAL_ADDITIONAL_DEPENDENCIES := $(CONTROLIFY_SDL)
+LOCAL_LDFLAGS := -Wl,-z,max-page-size=16384
+include $(BUILD_SHARED_LIBRARY)
