@@ -4,6 +4,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/types.h>
@@ -223,6 +224,19 @@ EXTERNAL_API void pojavSetWindowHint(int hint, int value) {
             printf("GLFW: Unimplemented API 0x%x\n", value);
             abort();
     }
+}
+
+// The render thread never calls Java or reads the clock for the FPS display.
+static _Atomic uint32_t game_frames;
+
+void record_game_frame(void) {
+    atomic_fetch_add_explicit(&game_frames, 1, memory_order_relaxed);
+}
+
+JNIEXPORT jint JNICALL
+Java_net_kdt_pojavlaunch_prefs_FrameRateOverlay_nativeFrameCount(ABI_COMPAT JNIEnv *env,
+                                                              ABI_COMPAT jclass clazz) {
+    return (jint)atomic_load_explicit(&game_frames, memory_order_relaxed);
 }
 
 EXTERNAL_API void pojavSwapBuffers() {

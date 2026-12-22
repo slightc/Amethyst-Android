@@ -67,6 +67,7 @@ import net.kdt.pojavlaunch.customcontrols.mouse.GyroControl;
 import net.kdt.pojavlaunch.customcontrols.mouse.HotbarView;
 import net.kdt.pojavlaunch.customcontrols.mouse.Touchpad;
 import net.kdt.pojavlaunch.lifecycle.ContextExecutor;
+import net.kdt.pojavlaunch.prefs.FrameRateOverlay;
 import net.kdt.pojavlaunch.prefs.LauncherPreferences;
 import net.kdt.pojavlaunch.prefs.QuickSettingSideDialog;
 import net.kdt.pojavlaunch.services.GameService;
@@ -106,6 +107,7 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     private ControlLayout mControlLayout;
     private HotbarView mHotbarView;
     private FrameLayout contentFrame;
+    private FrameRateOverlay frameRateOverlay;
 
     @Nullable
     private RectF inputAreaRect;
@@ -219,6 +221,7 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     protected void initLayout(int resId) {
         setContentView(resId);
         bindValues();
+        frameRateOverlay = new FrameRateOverlay(contentFrame);
         mControlLayout.setMenuListener(this);
 
         mDrawerPullButton.setOnClickListener(v -> onClickedMenu());
@@ -529,7 +532,7 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
 
     private void openQuickSettings() {
         if(mQuickSettingSideDialog == null) {
-            mQuickSettingSideDialog = new QuickSettingSideDialog(this, mControlLayout) {
+            mQuickSettingSideDialog = new QuickSettingSideDialog(this, mControlLayout, frameRateOverlay) {
                 @Override
                 public void onResolutionChanged() {
                     minecraftGLView.refreshSize();

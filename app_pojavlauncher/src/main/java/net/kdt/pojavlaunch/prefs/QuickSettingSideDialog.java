@@ -19,6 +19,8 @@ import android.view.ViewGroup;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import androidx.constraintlayout.widget.ConstraintLayout;
+
 import com.kdt.CustomSeekbar;
 
 import net.kdt.pojavlaunch.R;
@@ -31,9 +33,11 @@ import net.kdt.pojavlaunch.utils.interfaces.SimpleSeekBarListener;
  */
 public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
 
+    private final FrameRateOverlay frameRateOverlay;
+    private boolean originalFrameRate;
     private SharedPreferences.Editor mEditor;
     @SuppressLint("UseSwitchCompatOrMaterialCode")
-    private Switch mGyroSwitch, mGyroXSwitch, mGyroYSwitch, mGestureSwitch, mMouseGrabSwitch, mKeyboardPanningSwitch;
+    private Switch frameRateSwitch, mGyroSwitch, mGyroXSwitch, mGyroYSwitch, mGestureSwitch, mMouseGrabSwitch, mKeyboardPanningSwitch;
     private CustomSeekbar mGyroSensitivityBar, mMouseSpeedBar, mGestureDelayBar, mResolutionBar;
     private TextView mGyroSensitivityText, mGyroSensitivityDisplayText, mMouseSpeedText, mGestureDelayText, mGestureDelayDisplayText, mResolutionText;
 
@@ -41,8 +45,9 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
     private float mOriginalGyroSensitivity, mOriginalMouseSpeed, mOriginalResolution;
     private int mOriginalGestureDelay;
 
-    public QuickSettingSideDialog(Context context, ViewGroup parent) {
+    public QuickSettingSideDialog(Context context, ViewGroup parent, FrameRateOverlay overlay) {
         super(context, parent, R.layout.dialog_quick_setting);
+        frameRateOverlay = overlay;
         setTitle(R.string.quick_setting_title);
         setupCancelButton();
     }
@@ -64,6 +69,7 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
     private void bindLayout() {
         // Bind layout elements
         mGyroSwitch = mDialogContent.findViewById(R.id.checkboxGyro);
+        addFrameRateSwitch();
         mGyroXSwitch = mDialogContent.findViewById(R.id.checkboxGyroX);
         mGyroYSwitch = mDialogContent.findViewById(R.id.checkboxGyroY);
         mGestureSwitch = mDialogContent.findViewById(R.id.checkboxGesture);
@@ -83,8 +89,35 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
         mResolutionText = mDialogContent.findViewById(R.id.editResolution_textView_percent);
     }
 
+    @SuppressLint("UseSwitchCompatOrMaterialCode")
+    private void addFrameRateSwitch() {
+        // Keep the switch immediately below resolution, even on devices without a gyro.
+        ConstraintLayout parent = (ConstraintLayout) mGyroSwitch.getParent();
+        ConstraintLayout.LayoutParams gyro = (ConstraintLayout.LayoutParams) mGyroSwitch.getLayoutParams();
+        frameRateSwitch = new Switch(parent.getContext());
+        frameRateSwitch.setId(View.generateViewId());
+        java.util.Locale locale = parent.getResources().getConfiguration().locale;
+        boolean traditional = "TW".equals(locale.getCountry()) || "HK".equals(locale.getCountry())
+                || "Hant".equals(locale.getScript());
+        frameRateSwitch.setText("zh".equals(locale.getLanguage())
+                ? (traditional ? "顯示幀率和曲線" : "显示帧率和曲线") : "Show FPS and graph");
+        ConstraintLayout.LayoutParams row = new ConstraintLayout.LayoutParams(gyro.width, gyro.height);
+        row.startToStart = gyro.startToStart;
+        row.topToBottom = gyro.topToBottom;
+        gyro.topToBottom = frameRateSwitch.getId();
+        parent.addView(frameRateSwitch, parent.indexOfChild(mGyroSwitch), row);
+        mGyroSwitch.setLayoutParams(gyro);
+    }
+
     private void setupListeners() {
         mEditor = LauncherPreferences.DEFAULT_PREF.edit();
+
+        originalFrameRate = frameRateOverlay.getVisibility() == View.VISIBLE;
+        frameRateSwitch.setChecked(originalFrameRate);
+        frameRateSwitch.setOnCheckedChangeListener((button, checked) -> {
+            frameRateOverlay.setVisibility(checked ? View.VISIBLE : View.GONE);
+            mEditor.putBoolean(FrameRateOverlay.PREFERENCE, checked);
+        });
 
         mOriginalGyroEnabled = PREF_ENABLE_GYRO;
         mOriginalGyroXEnabled = PREF_GYRO_INVERT_X;
@@ -221,6 +254,7 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
     }
 
     private void removeListeners() {
+        frameRateSwitch.setOnCheckedChangeListener(null);
         mGyroSwitch.setOnCheckedChangeListener(null);
         mGyroXSwitch.setOnCheckedChangeListener(null);
         mGyroYSwitch.setOnCheckedChangeListener(null);
@@ -246,6 +280,7 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
     public void cancel() {
         // Reset all settings if we were editing
         if(isDisplaying()) {
+            frameRateOverlay.setVisibility(originalFrameRate ? View.VISIBLE : View.GONE);
             PREF_ENABLE_GYRO = mOriginalGyroEnabled;
             PREF_GYRO_INVERT_X = mOriginalGyroXEnabled;
             PREF_GYRO_INVERT_Y = mOriginalGyroYEnabled;
