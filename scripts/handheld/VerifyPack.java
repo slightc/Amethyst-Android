@@ -29,6 +29,7 @@ import java.util.Set;
  * For a custom profile, -DperformanceMods=lithium,ferritecore selects the exact expected
  * set of performance mods. Combine with -DsodiumOnly=true for a profile without Controlify.
  * Use -DcontrolifyVersion=4.1.0+mc26.1.2 to check the exact SDL-compatible release.
+ * Use -DirisVersion=... -DsodiumVersion=... to check an exact shader pair, or -DnoIris=true.
  * Use -Doff=true to verify that Controlify is disabled in an existing handheld profile.
  */
 public class VerifyPack {
@@ -75,11 +76,19 @@ public class VerifyPack {
             required.addAll(expected);
         }
         required.removeAll(excluded);
-        String controlify = System.getProperty("controlifyVersion");
+        var versions = new HashMap<String, String>();
+        for (String id : List.of("controlify", "iris", "sodium")) {
+            String expected = System.getProperty(id + "Version");
+            if (expected != null) {
+                versions.put(id, expected);
+                required.add(id);
+            }
+        }
+        if (Boolean.getBoolean("noIris")) excluded.add("iris");
         for (var mod : resolved) {
-            if (controlify != null && "controlify".equals(mod.getId())
-                    && !controlify.equals(mod.getVersion().getFriendlyString()))
-                throw new IllegalStateException("Expected Controlify " + controlify + ", got " + mod.getVersion());
+            String expected = versions.get(mod.getId());
+            if (expected != null && !expected.equals(mod.getVersion().getFriendlyString()))
+                throw new IllegalStateException("Expected " + mod.getId() + " " + expected + ", got " + mod.getVersion());
             if (excluded.contains(mod.getId())) throw new IllegalStateException("Unexpected " + mod.getId());
             required.remove(mod.getId());
         }
@@ -87,4 +96,5 @@ public class VerifyPack {
         System.out.println("Verified " + args[1] + " (" + resolved.size() + " components)");
     }
 }
+
 

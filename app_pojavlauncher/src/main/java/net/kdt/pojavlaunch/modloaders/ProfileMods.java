@@ -88,7 +88,16 @@ public final class ProfileMods {
                 && Objects.equals(original.gameDir, draft.gameDir);
         boolean hadController = same && controllerEnabled(original);
         boolean install = controller && !hadController;
-        boolean keepLoader = same && (controller || !selected.isEmpty());
+        if (!same) {
+            draft.irisJar = null;
+            draft.shaderSodiumJar = null;
+        }
+        if (draft.shaderSupport) {
+            install |= !same || !original.shaderSupport || !Objects.equals(draft.shaderPack, original.shaderPack)
+                    || !ShaderPack.selected(draft).downloaded(draft)
+                    || !cached(draft.irisJar) || !cached(draft.shaderSodiumJar);
+        }
+        boolean keepLoader = same && (controller || draft.shaderSupport || !selected.isEmpty());
         draft.lastVersionId = keepLoader ? original.lastVersionId : version;
         draft.modBaseVersion = keepLoader ? original.modBaseVersion : null;
         draft.controllerJars = controller && hadController ? original.controllerJars : null;
@@ -119,6 +128,11 @@ public final class ProfileMods {
         Map<String, FabricRequirements> installed = FABRIC.matcher(original).matches()
                 ? present(new File(Tools.getGameDirPath(draft), "mods"), requested)
                 : new LinkedHashMap<>();
+        if (draft.shaderSupport) {
+            // Use a private pair even for a Fabric instance with its own Sodium jar.
+            installed.remove(SODIUM);
+            installed.remove(IRIS);
+        }
         // Keep working components pinned when adding a mod to an existing profile.
         List<String> files = new ArrayList<>();
         if (controller && draft.controllerJars != null && !installed.containsKey(CONTROL)) {
@@ -127,6 +141,7 @@ public final class ProfileMods {
             }
         }
         for (PerformanceMod mod : selected) {
+            if (draft.shaderSupport && mod == PerformanceMod.SODIUM) continue;
             String pinned = mod.jar(draft);
             if (installed.containsKey(mod.id)) pinned = null;
             if (pinned != null) {
@@ -138,6 +153,17 @@ public final class ProfileMods {
 
         Set<String> missing = new LinkedHashSet<>();
         if (controller && !installed.containsKey(CONTROL)) missing.addAll(Arrays.asList(API, YACL, CONTROL, MENU));
+        if (draft.shaderSupport) {
+            if (fabric.matches() && cached(draft.irisJar) && cached(draft.shaderSodiumJar)) {
+                reuse(installed, draft.irisJar, "Iris");
+                reuse(installed, draft.shaderSodiumJar, "Sodium");
+                if (!installed.containsKey(IRIS) || !installed.containsKey(SODIUM))
+                    throw new IOException("Invalid shader dependencies");
+            } else {
+                missing.add(IRIS);
+                missing.add(SODIUM);
+            }
+        }
         for (PerformanceMod mod : selected) if (!installed.containsKey(mod.id)) missing.add(mod.id);
         StringBuilder result = new StringBuilder();
         String effective = version;
@@ -151,9 +177,18 @@ public final class ProfileMods {
                 Release release = entry.getKey();
                 String file = entry.getValue().getName();
                 PerformanceMod mod = PerformanceMod.find(release.id);
-                if (mod != null) mod.save(draft, true, file);
+                if (IRIS.equals(release.id)) draft.irisJar = file;
+                else if (draft.shaderSupport && mod == PerformanceMod.SODIUM) draft.shaderSodiumJar = file;
+                else if (mod != null) mod.save(draft, true, file);
                 else files.add(file);
                 if (release.beta) result.append(release.description()).append(' ');
+            }
+        }
+        if (draft.shaderSupport) {
+            ShaderPack.selected(draft).install(draft, game, progress);
+            if (selected.contains(PerformanceMod.SODIUM) && draft.sodiumJar == null
+                    && !hasLocalJar(draft, "sodium(?:[-+_].*)?")) {
+                PerformanceMod.SODIUM.save(draft, true, draft.shaderSodiumJar);
             }
         }
         draft.modBaseVersion = original;
@@ -161,6 +196,10 @@ public final class ProfileMods {
         draft.controllerJars = controller ? files.toArray(new String[0]) : null;
         draft.controllerSupport = controller;
         return result.toString().trim();
+    }
+
+    private static boolean cached(String name) {
+        return name != null && name.matches("[a-f0-9]{128}[.]jar") && new File(storage(), name).isFile();
     }
 
     private static boolean reuse(Map<String, FabricRequirements> installed, String name, String mod)
@@ -174,7 +213,7 @@ public final class ProfileMods {
 
     public static boolean isolated(MinecraftProfile profile) {
         if (profile.modBaseVersion == null || FABRIC.matcher(profile.modBaseVersion).matches()) return false;
-        if (Boolean.TRUE.equals(profile.controllerSupport)) return true;
+        if (profile.shaderSupport || Boolean.TRUE.equals(profile.controllerSupport)) return true;
         for (PerformanceMod mod : PerformanceMod.values()) if (Boolean.TRUE.equals(mod.setting(profile))) return true;
         return false;
     }
@@ -219,6 +258,7 @@ public final class ProfileMods {
             List<String> disabled = new ArrayList<>();
             if (Boolean.FALSE.equals(profile.controllerSupport)) disabled.add(CONTROL);
             for (PerformanceMod mod : PerformanceMod.values()) {
+                if (profile.shaderSupport && mod == PerformanceMod.SODIUM) continue;
                 if (Boolean.FALSE.equals(mod.setting(profile))) disabled.add(mod.id);
             }
             if (!disabled.isEmpty()) args.add("-Dfabric.debug.disableModIds=" + String.join(",", disabled));
@@ -232,20 +272,57 @@ public final class ProfileMods {
             }
         }
         for (PerformanceMod mod : PerformanceMod.values()) {
+            if (profile.shaderSupport && mod == PerformanceMod.SODIUM) continue;
             if (Boolean.TRUE.equals(mod.setting(profile)) && mod.jar(profile) != null)
                 paths.add(artifactPath(mod.jar(profile), mod.label));
         }
-        if (Controlify26.applies(fabric.group(2)) && controllerEnabled(profile)) {
-            Controlify26.configureSdl(args);
-            if (!isolated(profile) && HandheldPack.isHandheld(profile)) {
-                Controlify26.includePreset(new File(Tools.getGameDirPath(profile), "mods"), args, paths);
-            }
+        boolean controlify26 = Controlify26.applies(fabric.group(2)) && controllerEnabled(profile);
+        if (controlify26) Controlify26.configureSdl(args);
+        if (profile.shaderSupport) {
+            paths.add(artifactPath(profile.shaderSodiumJar, "Sodium"));
+            paths.add(artifactPath(profile.irisJar, "Iris"));
         }
+        boolean preset = controlify26 && HandheldPack.isHandheld(profile);
+        if (!isolated(profile) && (profile.shaderSupport || preset))
+            includeLocalMods(profile, preset, args, paths);
+        if (profile.shaderSupport) ShaderPack.selected(profile).activate(profile);
         if (!paths.isEmpty()) args.add("-Dfabric.addMods=" + String.join(File.pathSeparator, paths));
     }
 
+    // If a local mod must be replaced, pass the other jars to Fabric explicitly.
+    // Never move or delete files owned by an instance or another launcher.
+    private static void includeLocalMods(MinecraftProfile profile, boolean preset,
+                                         List<String> args, List<String> paths) throws IOException {
+        File dir = new File(Tools.getGameDirPath(profile), "mods");
+        File[] jars = dir.listFiles(f -> f.isFile() && !f.isHidden() && f.getName().endsWith(".jar"));
+        if (jars == null) return;
+        List<String> local = new ArrayList<>();
+        boolean changed = false;
+        for (File jar : jars) {
+            if (profile.shaderSupport) {
+                FabricRequirements meta;
+                try { meta = FabricRequirements.read(jar); }
+                catch (IOException ignored) { meta = null; }
+                if (meta != null && (SODIUM.equals(meta.id) || IRIS.equals(meta.id))) {
+                    changed = true;
+                    continue;
+                }
+            }
+            File file = preset ? Controlify26.presetJar(jar) : jar;
+            changed |= !file.equals(jar);
+            local.add(file.getAbsolutePath());
+        }
+        if (!changed) return;
+        for (String path : local) {
+            if (path.indexOf(File.pathSeparatorChar) >= 0)
+                throw new IOException("Invalid Fabric mod path: " + path);
+        }
+        args.add("-Dfabric.modsFolder=" + new File(storage(), "empty").getAbsolutePath());
+        paths.addAll(local);
+    }
+
     private static String artifactPath(String name, String mod) throws IOException {
-        if (!name.matches("[a-f0-9]{128}\\.jar")) throw new IOException("Invalid " + mod + " artifact");
+        if (name == null || !name.matches("[a-f0-9]{128}\\.jar")) throw new IOException("Invalid " + mod + " artifact");
         File file = new File(storage(), name);
         if (!file.isFile()) throw new IOException("Missing " + name + ". Re-enable " + mod + ".");
         return file.getAbsolutePath();

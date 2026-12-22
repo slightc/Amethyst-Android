@@ -32,6 +32,11 @@ public class MinecraftProfile {
 	public Boolean sodiumSupport;
 	public boolean incrementalBackups;
 	public String sodiumJar;
+	// Keep standalone Sodium intact while Iris uses its own compatible pair.
+	public boolean shaderSupport;
+	public String shaderPack;
+	public String irisJar;
+	public String shaderSodiumJar;
 	public Map<String, Boolean> performanceMods = new LinkedHashMap<>();
 	public Map<String, String> performanceJars = new LinkedHashMap<>();
 	public String[] controllerJars;
@@ -76,6 +81,10 @@ public class MinecraftProfile {
 		sodiumSupport = profile.sodiumSupport;
 		incrementalBackups = profile.incrementalBackups;
 		sodiumJar = profile.sodiumJar;
+		shaderSupport = profile.shaderSupport;
+		shaderPack = profile.shaderPack;
+		irisJar = profile.irisJar;
+		shaderSodiumJar = profile.shaderSodiumJar;
 		if (profile.performanceMods != null) performanceMods.putAll(profile.performanceMods);
 		if (profile.performanceJars != null) performanceJars.putAll(profile.performanceJars);
 		controllerJars = profile.controllerJars == null ? null : profile.controllerJars.clone();

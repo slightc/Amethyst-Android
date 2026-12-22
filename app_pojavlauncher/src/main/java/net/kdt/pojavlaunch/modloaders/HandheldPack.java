@@ -169,6 +169,52 @@ public final class HandheldPack {
         return new ArrayList<>(result);
     }
 
+    // Resolve the pair together: Iris may require a specific Modrinth Sodium release
+    // and Sodium's fabric.mod.json may reject that Iris even within a supported series.
+    private void resolveShaders(Map<String, String> versions, Map<String, String> pins,
+                                Map<Release, File> selected, Progress progress) throws IOException {
+        String error = "No compatible Iris + Sodium for Minecraft " + game;
+        for (Release iris : choices.get(IRIS)) {
+            String pin = iris.required.get(SODIUM);
+            if (pin != null) {
+                boolean found = false;
+                for (Release sodium : choices.get(SODIUM)) if (pin.equals(sodium.key)) found = true;
+                if (!found) continue;
+            }
+            Set<String> others = new LinkedHashSet<>(iris.required.keySet());
+            others.remove(SODIUM);
+            if (!versions.keySet().containsAll(others)) continue;
+            progress.update(25, iris.description());
+            File irisFile = artifact(iris);
+            FabricRequirements im = FabricRequirements.read(irisFile);
+            if (im == null || !IRIS.equals(im.id)) throw new IOException("Invalid Iris artifact");
+            Map<String, String> pair = new LinkedHashMap<>(versions);
+            pair.put(IRIS, im.version);
+            for (Release sodium : choices.get(SODIUM)) {
+                if (pin != null && !pin.equals(sodium.key)) continue;
+                if (!versions.keySet().containsAll(sodium.required.keySet())) continue;
+                progress.update(40, sodium.description());
+                File sodiumFile = artifact(sodium);
+                FabricRequirements sm = FabricRequirements.read(sodiumFile);
+                if (sm == null || !SODIUM.equals(sm.id)) throw new IOException("Invalid Sodium artifact");
+                pair.put(SODIUM, sm.version);
+                String conflict = im.conflict(pair);
+                if (conflict == null) conflict = sm.conflict(pair);
+                if (conflict != null) {
+                    error = conflict;
+                    continue;
+                }
+                selected.put(iris, irisFile);
+                selected.put(sodium, sodiumFile);
+                pins.put(IRIS, iris.key);
+                pins.put(SODIUM, sodium.key);
+                versions.putAll(pair);
+                return;
+            }
+        }
+        throw new IOException(error);
+    }
+
     /** Use already installed mods as fixed inputs. Only the returned files need to be added. */
     Map<Release, File> resolve(Set<String> requested,
                                Map<String, FabricRequirements> existing,
@@ -181,6 +227,11 @@ public final class HandheldPack {
         Map<String, String> pins = new LinkedHashMap<>();
         int n = 0;
         for (String id : ORDER) {
+            if (requested.contains(IRIS) && SODIUM.equals(id)) {
+                resolveShaders(versions, pins, selected, progress);
+                continue;
+            }
+            if (IRIS.equals(id)) continue;
             if (!requested.contains(id) || (MENU.equals(id) && !pins.containsKey(MENU))) continue;
             if (existing.containsKey(id)) continue;
             String error = "No compatible " + id + " for Minecraft " + game;
@@ -306,11 +357,11 @@ public final class HandheldPack {
         return key;
     }
 
-    private interface Validator {
+    interface Validator {
         void check(File file) throws IOException;
     }
 
-    private static void download(String url, File target, Validator validator) throws IOException {
+    static void download(String url, File target, Validator validator) throws IOException {
         FileUtils.ensureParentDirectory(target);
         File temp = File.createTempFile("handheld-", ".part", target.getParentFile());
         try {

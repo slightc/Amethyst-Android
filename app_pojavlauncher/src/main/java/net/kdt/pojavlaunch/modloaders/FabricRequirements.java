@@ -42,22 +42,22 @@ final class FabricRequirements {
         for (Map.Entry<String, String> entry : available.entrySet()) {
             String mod = entry.getKey();
             JsonElement rule = depends == null ? null : depends.get(mod);
-            if (rule != null && !matches(entry.getValue(), rule)) {
+            if (rule != null && !matches(entry.getValue(), rule, true)) {
                 return id + " " + version + " requires " + mod + " " + rule + " (found " + entry.getValue() + ")";
             }
-            // Reject unconditional conflicts such as ImmediatelyFast + VulkanMod.
-            // Leave complex negative version predicates to Fabric's full parser.
+            // Sodium releases can blacklist Iris even when Iris accepts that Sodium series.
             JsonElement conflict = breaks == null ? null : breaks.get(mod);
-            if (conflict != null && conflict.isJsonPrimitive() && "*".equals(conflict.getAsString())) {
+            if (conflict != null && ((conflict.isJsonPrimitive() && "*".equals(conflict.getAsString()))
+                    || (("iris".equals(mod) || "sodium".equals(mod)) && matches(entry.getValue(), conflict, false)))) {
                 return id + " " + version + " conflicts with " + mod;
             }
         }
         return null;
     }
 
-    private static boolean matches(String version, JsonElement rule) {
+    private static boolean matches(String version, JsonElement rule, boolean unknown) {
         if (rule.isJsonArray()) {
-            for (JsonElement alternative : rule.getAsJsonArray()) if (matches(version, alternative)) return true;
+            for (JsonElement alternative : rule.getAsJsonArray()) if (matches(version, alternative, unknown)) return true;
             return false;
         }
         for (String test : rule.getAsString().trim().split("\\s+")) {
@@ -75,7 +75,7 @@ final class FabricRequirements {
                     cmp = Integer.compare(Integer.parseInt(a), Integer.parseInt(b));
                 } catch (NumberFormatException e) {
                     // A bare trailing '-' sorts before a release. Leave other prerelease syntax to Fabric.
-                    if (!b.isEmpty()) return true;
+                    if (!b.isEmpty()) return unknown;
                     cmp = 1;
                 }
                 if (cmp != 0) break;

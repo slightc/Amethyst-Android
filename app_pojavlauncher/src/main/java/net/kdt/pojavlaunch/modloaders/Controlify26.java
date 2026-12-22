@@ -52,24 +52,13 @@ final class Controlify26 {
 
     /** Old one-click presets store mods in the instance. Substitute only known
      * upstream binaries for this launch, without renaming or deleting user files. */
-    static void includePreset(File directory, List<String> args, List<String> paths) throws IOException {
-        File[] jars = directory.listFiles(f -> f.isFile() && !f.isHidden() && f.getName().endsWith(".jar"));
-        if (jars == null) return;
-        for (File jar : jars) {
-            String name = jar.getName();
-            if (!name.startsWith("controlify-3.5.3+") && !name.startsWith("controlify-4.0.0")) continue;
+    static File presetJar(File jar) throws IOException {
+        String name = jar.getName();
+        if (name.startsWith("controlify-3.5.3+") || name.startsWith("controlify-4.0.0")) {
             for (String hash : INCOMPATIBLE) {
-                if (!HandheldPack.matchesSha512(jar, hash)) continue;
-                File compatible = compatible();
-                args.add("-Dfabric.modsFolder=" + new File(ProfileMods.storage(), "empty").getAbsolutePath());
-                for (File file : jars) {
-                    String path = (file.equals(jar) ? compatible : file).getAbsolutePath();
-                    if (path.indexOf(File.pathSeparatorChar) >= 0)
-                        throw new IOException("Invalid Fabric mod path: " + path);
-                    paths.add(path);
-                }
-                return;
+                if (HandheldPack.matchesSha512(jar, hash)) return compatible();
             }
         }
+        return jar;
     }
 }

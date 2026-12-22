@@ -66,6 +66,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
     private Spinner mDefaultRuntime, mDefaultRenderer;
     private CheckBox mUseANGLE;
     private SwitchCompat controller, snapshots;
+    private ShaderControls shaders;
     private final EnumMap<PerformanceMod, SwitchCompat> performance = new EnumMap<>(PerformanceMod.class);
     private TextView controllerNote, sodiumNote;
     private EditText mDefaultName, mDefaultJvmArgument;
@@ -220,6 +221,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         for (PerformanceMod mod : PerformanceMod.values()) {
             performance.get(mod).setChecked(ProfileMods.enabled(mTempProfile, mod));
         }
+        shaders.load(mTempProfile, base);
         snapshots.setChecked(mTempProfile.incrementalBackups);
         snapshots.setOnCheckedChangeListener((v, checked) -> mTempProfile.incrementalBackups = checked);
         updateModAvailability(base);
@@ -279,7 +281,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         mProfileIcon = view.findViewById(R.id.vprof_editor_profile_icon);
     }
 
-    private String localized(String english, String simplified, String traditional) {
+    String localized(String english, String simplified, String traditional) {
         java.util.Locale locale = getResources().getConfiguration().locale;
         if (!"zh".equals(locale.getLanguage())) return english;
         return "TW".equals(locale.getCountry()) || "HK".equals(locale.getCountry())
@@ -319,12 +321,13 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
             section.addView(toggle, -1, -2);
             performance.put(mod, toggle);
         }
+        shaders = new ShaderControls(this, section, sodium, sodiumNote);
     }
 
     private EnumSet<PerformanceMod> selectedMods() {
         EnumSet<PerformanceMod> selected = EnumSet.noneOf(PerformanceMod.class);
         for (PerformanceMod mod : PerformanceMod.values()) {
-            if (performance.get(mod).isChecked()) selected.add(mod);
+            if (mod == PerformanceMod.SODIUM ? shaders.standaloneSodium() : performance.get(mod).isChecked()) selected.add(mod);
         }
         return selected;
     }
@@ -337,6 +340,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
             toggle.setEnabled(supported);
             if (!supported) toggle.setChecked(false);
         }
+        shaders.version(version);
         sodiumNote.setText(supported ? localized(
                 "Save to match each selected mod to your Minecraft version. Disable individual mods if issues occur.",
                 "保存时自动匹配 Fabric 和所选模组的版本。如遇异常，可逐项关闭排查。",
@@ -369,6 +373,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         MinecraftProfile original = LauncherProfiles.mainProfileJson.profiles.get(mProfileKey);
         MinecraftProfile draft = new MinecraftProfile(mTempProfile);
         draft.incrementalBackups = snapshots.isChecked();
+        shaders.save(draft);
         boolean withController = controller.isChecked();
         EnumSet<PerformanceMod> selected = selectedMods();
         if (!ProfileMods.prepare(draft, original, version, withController, selected)) {
@@ -394,7 +399,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         });
     }
 
-    private void setEditable(boolean enabled) {
+    void setEditable(boolean enabled) {
         for (View input : new View[]{mSaveButton, mDeleteButton, mGameDirButton, mDefaultPath,
                 mVersionSelectButton, mDefaultVersion, mControlSelectButton, mDefaultControl,
                 mDefaultRuntime, mDefaultRenderer, mUseANGLE, mDefaultName, mDefaultJvmArgument,
@@ -402,6 +407,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
             input.setEnabled(enabled);
         }
         for (SwitchCompat toggle : performance.values()) toggle.setEnabled(enabled);
+        shaders.busy(!enabled);
     }
 
     private void finishInstall(View editor, MinecraftProfile draft, String beta, Exception error) {
@@ -414,8 +420,9 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         }
         if (controller.isChecked() != Boolean.TRUE.equals(draft.controllerSupport)
                 || !ProfileMods.base(draft).equals(mDefaultVersion.getText().toString())) return;
+        EnumSet<PerformanceMod> selected = selectedMods();
         for (PerformanceMod mod : PerformanceMod.values()) {
-            if (performance.get(mod).isChecked() != ProfileMods.enabled(draft, mod)) return;
+            if (selected.contains(mod) != ProfileMods.enabled(draft, mod)) return;
         }
         if (!beta.isEmpty()) Toast.makeText(requireContext(), beta, Toast.LENGTH_LONG).show();
         commit(draft);
