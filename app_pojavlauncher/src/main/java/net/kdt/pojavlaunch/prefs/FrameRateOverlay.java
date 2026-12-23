@@ -14,7 +14,7 @@ import androidx.annotation.Keep;
 @Keep
 public final class FrameRateOverlay extends View implements Runnable {
     static final String PREFERENCE = "showFrameRateGraph";
-    private static native int nativeFrameCount();
+    public static native int nativeFrameCount();
 
     private final FrameRateHistory history = new FrameRateHistory();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -23,6 +23,12 @@ public final class FrameRateOverlay extends View implements Runnable {
     private int displayed = -1;
     private final float density;
     private int ceiling = 60;
+    private String renderScale;
+
+    public void showRenderScale(int percent) {
+        renderScale = percent + "% · 15 s";
+        invalidate();
+    }
     private String scale = "0–60 · 15 s";
 
     public FrameRateOverlay(FrameLayout container) {
@@ -91,7 +97,7 @@ public final class FrameRateOverlay extends View implements Runnable {
         // Allow sampling jitter around common caps without constantly rescaling.
         float peak = 0;
         for (int i = 0; i < history.intervals(); i++) peak = Math.max(peak, history.sample(i));
-        int limit = Math.max(60, 30 * (int) Math.ceil((peak - 2) / 30));
+        int limit = Math.max(renderScale == null ? 60 : 120, 30 * (int) Math.ceil((peak - 2) / 30));
         if (limit != ceiling) {
             ceiling = limit;
             scale = "0–" + limit + " · 15 s";
@@ -119,11 +125,17 @@ public final class FrameRateOverlay extends View implements Runnable {
         canvas.drawText("FPS", label, 20, paint);
         paint.setTypeface(Typeface.DEFAULT);
         paint.setColor(0xFFCCD4DD);
-        canvas.drawText(scale, 135 - paint.measureText(scale), 19, paint);
+        String caption = renderScale == null ? scale : renderScale;
+        canvas.drawText(caption, 135 - paint.measureText(caption), 19, paint);
         paint.setStrokeWidth(0.6f);
         paint.setColor(0x40FFFFFF);
         canvas.drawLine(9, 41, 135, 41, paint);
         canvas.drawLine(9, 53, 135, 53, paint);
+        if (renderScale != null) {
+            float target = 53 - 24 * 90f / ceiling;
+            paint.setColor(0xCCFFCB64);
+            canvas.drawLine(9, target, 135, target, paint);
+        }
         int n = history.intervals();
         if (n > 0) {
             curve.rewind();

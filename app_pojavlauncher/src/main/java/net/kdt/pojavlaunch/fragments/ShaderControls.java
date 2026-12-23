@@ -125,6 +125,12 @@ final class ShaderControls {
         } else if (enabled) {
             String status = pack.downloaded(profile)
                     ? t("Downloaded", "已下载", "已下載") : t("Download on save", "保存时下载", "儲存時下載");
+            if (pack == ShaderPack.MAKEUP_90) {
+                note.setText(t("Targets 90 FPS without shadows. Resolution starts at up to 720p and may drop during play. Adjust it manually to override for this session.",
+                        "目标 90 FPS，关闭动态阴影。渲染短边最高约 720 像素，持续掉帧时自动降低。游戏内可手动接管本次分辨率。",
+                        "目標 90 FPS，關閉動態陰影。渲染短邊最高約 720 像素，持續掉幀時自動降低。遊戲內可手動接管本次解析度。"));
+                return;
+            }
             note.setText(status + t(" · Iris selects a compatible Sodium build.",
                     " · 自动匹配 Iris 和 Sodium，关闭后恢复原设置。", " · 自動配對 Iris 和 Sodium，關閉後恢復原設定。"));
         }

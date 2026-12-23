@@ -67,6 +67,7 @@ import net.kdt.pojavlaunch.customcontrols.mouse.GyroControl;
 import net.kdt.pojavlaunch.customcontrols.mouse.HotbarView;
 import net.kdt.pojavlaunch.customcontrols.mouse.Touchpad;
 import net.kdt.pojavlaunch.lifecycle.ContextExecutor;
+import net.kdt.pojavlaunch.modloaders.ShaderPack;
 import net.kdt.pojavlaunch.prefs.FrameRateOverlay;
 import net.kdt.pojavlaunch.prefs.LauncherPreferences;
 import net.kdt.pojavlaunch.prefs.QuickSettingSideDialog;
@@ -108,6 +109,26 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     private HotbarView mHotbarView;
     private FrameLayout contentFrame;
     private FrameRateOverlay frameRateOverlay;
+    private FrameRateTarget frameRateTarget;
+    private float originalScale;
+    private boolean manualScale;
+    private final Runnable tuneScale = new Runnable() {
+        @Override public void run() {
+            if (frameRateTarget == null || manualScale || !frameRateTarget.canAdjust()) return;
+            if (!hasWindowFocus() || !CallbackBridge.isGrabbing()
+                    || (mQuickSettingSideDialog != null && mQuickSettingSideDialog.isDisplaying())) {
+                frameRateTarget.suspend();
+            } else if (frameRateTarget.sample(android.os.SystemClock.elapsedRealtime(),
+                    FrameRateOverlay.nativeFrameCount())) {
+                int percent = frameRateTarget.percent();
+                LauncherPreferences.PREF_SCALE_FACTOR = percent / 100f;
+                minecraftGLView.refreshSize();
+                mHotbarView.onResolutionChanged();
+                frameRateOverlay.showRenderScale(percent);
+            }
+            if (frameRateTarget.canAdjust()) contentFrame.postDelayed(this, 1000);
+        }
+    };
 
     @Nullable
     private RectF inputAreaRect;
@@ -131,6 +152,13 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
 
         minecraftProfile = LauncherProfiles.getCurrentProfile();
         Tools.useANGLE = minecraftProfile.useANGLE;
+        if (minecraftProfile.shaderSupport && ShaderPack.selected(minecraftProfile) == ShaderPack.MAKEUP_90) {
+            originalScale = LauncherPreferences.PREF_SCALE_FACTOR;
+            android.util.DisplayMetrics screen = getResources().getDisplayMetrics();
+            frameRateTarget = new FrameRateTarget(Math.min(screen.widthPixels, screen.heightPixels),
+                    Math.round(originalScale * 100));
+            LauncherPreferences.PREF_SCALE_FACTOR = frameRateTarget.percent() / 100f;
+        }
 
         String gameDirPath = Tools.getGameDirPath(minecraftProfile).getAbsolutePath();
         MCOptionUtils.load(gameDirPath);
@@ -222,6 +250,7 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
         setContentView(resId);
         bindValues();
         frameRateOverlay = new FrameRateOverlay(contentFrame);
+        if (frameRateTarget != null) frameRateOverlay.showRenderScale(frameRateTarget.percent());
         mControlLayout.setMenuListener(this);
 
         mDrawerPullButton.setOnClickListener(v -> onClickedMenu());
@@ -350,6 +379,11 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     @Override
     public void onResume() {
         super.onResume();
+        if (frameRateTarget != null && !manualScale) {
+            frameRateTarget.suspend();
+            contentFrame.removeCallbacks(tuneScale);
+            contentFrame.postDelayed(tuneScale, 1000);
+        }
         if(PREF_ENABLE_GYRO) mGyroControl.enable();
         CallbackBridge.nativeSetWindowAttrib(LwjglGlfwKeycode.GLFW_FOCUSED, 1);
         CallbackBridge.nativeSetWindowAttrib(LwjglGlfwKeycode.GLFW_HOVERED, 1);
@@ -357,6 +391,7 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
 
     @Override
     protected void onPause() {
+        if (contentFrame != null) contentFrame.removeCallbacks(tuneScale);
         mGyroControl.disable();
         if (CallbackBridge.isGrabbing()){
             sendKeyPress(LwjglGlfwKeycode.GLFW_KEY_ESCAPE);
@@ -384,6 +419,7 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
 
     @Override
     protected void onDestroy() {
+        if (frameRateTarget != null) LauncherPreferences.PREF_SCALE_FACTOR = originalScale;
         super.onDestroy();
         CallbackBridge.removeGrabListener(touchpad);
         CallbackBridge.removeGrabListener(minecraftGLView);
@@ -424,7 +460,9 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
             // If the storage root got unmounted/unreadable we won't be able to load the file anyway,
             // and MissingStorageActivity will be started.
             if(!Tools.checkStorageRoot(this)) return;
+            float activeScale = LauncherPreferences.PREF_SCALE_FACTOR;
             LauncherPreferences.loadPreferences(getApplicationContext());
+            if (frameRateTarget != null) LauncherPreferences.PREF_SCALE_FACTOR = activeScale;
             try {
                 mControlLayout.loadLayout(LauncherPreferences.PREF_DEFAULTCTRL_PATH);
             } catch (IOException e) {
@@ -533,6 +571,16 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     private void openQuickSettings() {
         if(mQuickSettingSideDialog == null) {
             mQuickSettingSideDialog = new QuickSettingSideDialog(this, mControlLayout, frameRateOverlay) {
+                @Override
+                protected boolean sessionResolution() { return frameRateTarget != null; }
+
+                @Override
+                protected void acceptSessionResolution(int percent) {
+                    manualScale = true;
+                    contentFrame.removeCallbacks(tuneScale);
+                    frameRateOverlay.showRenderScale(percent);
+                }
+
                 @Override
                 public void onResolutionChanged() {
                     minecraftGLView.refreshSize();

@@ -197,14 +197,15 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
         mGestureDelayBar.setProgress(mOriginalGestureDelay);
         setSeekTextMillisecond(mGestureDelayText, mGestureDelayBar.getProgress());
 
+        // Binding the slider must not write the adaptive value into global preferences.
+        mResolutionBar.setProgress(Math.round(mOriginalResolution * 100));
+        setSeekTextPercent(mResolutionText, mResolutionBar.getProgress());
         mResolutionBar.setOnSeekBarChangeListener((SimpleSeekBarListener) (seekBar, progress, fromUser) -> {
             PREF_SCALE_FACTOR = progress/100f;
-            mEditor.putInt("resolutionRatio", progress);
+            if (!sessionResolution()) mEditor.putInt("resolutionRatio", progress);
             setSeekTextPercent(mResolutionText, progress);
             onResolutionChanged();
         });
-        mResolutionBar.setProgress((int) (mOriginalResolution * 100));
-        setSeekTextPercent(mResolutionText, mResolutionBar.getProgress());
 
 
         updateMouseGrabVisibility();
@@ -271,6 +272,8 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
     private void setupCancelButton() {
         setStartButtonListener(android.R.string.cancel, v -> cancel());
         setEndButtonListener(android.R.string.ok, v -> {
+            if (sessionResolution() && Math.round(mOriginalResolution * 100) != mResolutionBar.getProgress())
+                acceptSessionResolution(mResolutionBar.getProgress());
             mEditor.apply();
             disappear(true);
         });
@@ -302,6 +305,10 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
 
     /** Called when the resolution is changed. Use {@link LauncherPreferences#PREF_SCALE_FACTOR} */
     public abstract void onResolutionChanged();
+
+    protected boolean sessionResolution() { return false; }
+
+    protected void acceptSessionResolution(int percent) {}
 
     /** Called when the gyro state is changed.
      * Use {@link LauncherPreferences#PREF_ENABLE_GYRO}

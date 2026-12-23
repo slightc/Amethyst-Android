@@ -17,6 +17,7 @@ public enum ShaderPack {
             "izsIPI7a/versions/lmC9ppNR/MakeUp-UltraFast-9.6b.zip",
             "a44b5d1fc74d62aae61b91c76ee84d2213547586b79119ab84926b78e30cafd0"
                     + "1ed7ded3451f478fd1634f2e7026e839b828a4eb197ccf4408f599d23dc2dce4"),
+    MAKEUP_90("MakeUp · 90 FPS", MAKEUP),
     BSL("BSL", "10.1.10",
             "Q1vvjJYV/versions/7va59jcf/BSL_v10.1.10.zip",
             "006d309d1283ba95da1f8b6f85f882c8558e33c44f32b625b4e68a0002179b76"
@@ -35,6 +36,16 @@ public enum ShaderPack {
         this.url = HandheldCatalog.CDN + path;
         this.sha512 = sha512;
         filename = "Amethyst-" + path.substring(path.lastIndexOf('/') + 1);
+    }
+
+    // Iris stores options beside each ZIP. Give the fast preset its own name
+    // so it never overwrites a user's regular MakeUp settings.
+    ShaderPack(String label, ShaderPack original) {
+        this.label = label;
+        version = original.version;
+        url = original.url;
+        sha512 = original.sha512;
+        filename = "Amethyst-90FPS-" + original.filename.substring("Amethyst-".length());
     }
 
     public static ShaderPack selected(MinecraftProfile profile) {
@@ -85,8 +96,49 @@ public enum ShaderPack {
         if (!supports(game)) throw new IOException(label + " " + version + " does not list Minecraft " + game);
         progress.update(95, label + " " + version);
         File target = file(profile);
-        if (target.exists()) verify(target);
-        else HandheldPack.download(url, target, this::verify);
+        if (target.exists()) {
+            verify(target);
+            return;
+        }
+        if (this == MAKEUP || this == MAKEUP_90) {
+            File cached = (this == MAKEUP ? MAKEUP_90 : MAKEUP).file(profile);
+            if (HandheldPack.matchesSha512(cached, sha512)) {
+                copyVerified(cached, target);
+                return;
+            }
+        }
+        HandheldPack.download(url, target, this::verify);
+    }
+
+    private void copyVerified(File source, File target) throws IOException {
+        File tmp = File.createTempFile("makeup-", ".part", target.getParentFile());
+        try {
+            try (FileInputStream in = new FileInputStream(source);
+                 FileOutputStream out = new FileOutputStream(tmp)) {
+                byte[] buf = new byte[32768];
+                int n;
+                while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+            }
+            verify(tmp);
+            if (!tmp.renameTo(target)) throw new IOException("Cannot install " + filename);
+        } finally {
+            tmp.delete();
+        }
+    }
+
+    // Start from MakeUp 9.6b's Shadowless Low, retaining its water and color treatment.
+    // Only seed missing settings. In-game changes to this preset survive relaunches.
+    private void seedFastOptions(File zip) throws IOException {
+        File options = new File(zip.getParentFile(), filename + ".txt");
+        if (options.isFile()) return;
+        Properties fast = new Properties();
+        for (String option : new String[]{"SHADOW_CASTING", "COLORED_SHADOW", "CLOUD_REFLECTION",
+                "BLOOM", "MATERIAL_GLOSS", "DOF", "MOTION_BLUR"}) fast.setProperty(option, "false");
+        for (String option : new String[]{"AO", "AA_TYPE", "V_CLOUDS", "VOL_LIGHT",
+                "SHADOW_DISTANCE_SLIDER"}) fast.setProperty(option, "0");
+        fast.setProperty("REFLECTION_SLIDER", "1");
+        fast.setProperty("SHADOW_QTY_SLIDER", "1");
+        store(options, fast);
     }
 
     public boolean supports(String game) {
@@ -99,7 +151,9 @@ public enum ShaderPack {
     // The game directory can be shared. Apply the saved selection just before launch,
     // without changing any other Iris properties or the individual shader settings.
     synchronized void activate(MinecraftProfile profile) throws IOException {
-        verify(file(profile));
+        File zip = file(profile);
+        verify(zip);
+        if (this == MAKEUP_90) seedFastOptions(zip);
         File config = new File(Tools.getGameDirPath(profile), "config/iris.properties");
         FileUtils.ensureParentDirectory(config);
         Properties props = new Properties();
@@ -111,6 +165,10 @@ public enum ShaderPack {
         if (filename.equals(props.getProperty("shaderPack")) && "true".equals(props.getProperty("enableShaders"))) return;
         props.setProperty("shaderPack", filename);
         props.setProperty("enableShaders", "true");
+        store(config, props);
+    }
+
+    private static void store(File config, Properties props) throws IOException {
         File temp = File.createTempFile("iris-", ".tmp", config.getParentFile());
         try {
             try (FileOutputStream out = new FileOutputStream(temp)) {
