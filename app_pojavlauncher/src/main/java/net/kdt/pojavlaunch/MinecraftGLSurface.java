@@ -39,6 +39,7 @@ import net.kdt.pojavlaunch.customcontrols.mouse.InGUIEventProcessor;
 import net.kdt.pojavlaunch.customcontrols.mouse.InGameEventProcessor;
 import net.kdt.pojavlaunch.customcontrols.mouse.TouchEventProcessor;
 import net.kdt.pojavlaunch.prefs.LauncherPreferences;
+import net.kdt.pojavlaunch.prefs.FrameRateOverlay;
 import net.kdt.pojavlaunch.utils.JREUtils;
 import net.kdt.pojavlaunch.utils.MCOptionUtils;
 import net.kdt.pojavlaunch.utils.TouchControllerUtils;
@@ -72,6 +73,46 @@ public class MinecraftGLSurface extends View implements GrabListener, DirectGame
     /* View holding the surface, either a SurfaceView or a TextureView */
     View mSurface;
     Surface mNativeSurface;
+    private int appliedWidth, appliedHeight;
+    private boolean appliedSdl, cap60, foreground, settingsOpen, surfaceReady;
+
+    public void setCap60(boolean enabled) {
+        cap60 = enabled;
+        updateFrameTiming(true);
+        requestRate();
+    }
+
+    public void setForeground(boolean active) {
+        foreground = active;
+        updateFrameTiming(false);
+    }
+
+    public void setSettingsOpen(boolean open) {
+        settingsOpen = open;
+        updateFrameTiming(false);
+    }
+
+    public void updateFrameTiming(boolean reset) {
+        FrameRateOverlay.nativeConfigure(cap60, foreground && surfaceReady && !settingsOpen
+                && CallbackBridge.isGrabbing(), reset);
+    }
+
+    private void surfaceState(boolean ready) {
+        surfaceReady = ready;
+        updateFrameTiming(false);
+        if (ready) requestRate();
+    }
+
+    private void requestRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !surfaceReady ||
+                mNativeSurface == null || !mNativeSurface.isValid()) return;
+        try {
+            // A hint, not a mode switch. Let Android choose a compatible refresh rate.
+            mNativeSurface.setFrameRate(cap60 ? 60f : 0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            Log.w("MGLSurface", "Display rate request unavailable", e);
+        }
+    }
     String TAG = "MinecraftGLSurface";
 
     private final InGameEventProcessor mIngameProcessor = new InGameEventProcessor(mSensitivityFactor);
@@ -135,6 +176,7 @@ public class MinecraftGLSurface extends View implements GrabListener, DirectGame
                 private boolean isCalled = isAlreadyRunning;
                 @Override
                 public void surfaceCreated(@NonNull SurfaceHolder holder) {
+                    surfaceState(true);
                     if(isCalled) {
                         JREUtils.setupBridgeWindow(mNativeSurface);
                         if (sdlEnabled) SDLSurface.setNativeSurface(mNativeSurface);
@@ -156,6 +198,7 @@ public class MinecraftGLSurface extends View implements GrabListener, DirectGame
 
                 @Override
                 public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
+                    surfaceState(false);
                     /*
                     Surface recreation in SurfaceView happens very often. When tabbing back in from
                     out, when minimizing floating window, when turning into floating window, etc.
@@ -180,9 +223,11 @@ public class MinecraftGLSurface extends View implements GrabListener, DirectGame
                 public void onSurfaceTextureAvailable(@NonNull SurfaceTexture surface, int width, int height) {
                     mNativeSurface = new Surface(surface);
                     setupSDL(getContext(), mNativeSurface, (ViewGroup) getParent());
+                    surfaceState(true);
                     if(isCalled) {
                         JREUtils.setupBridgeWindow(mNativeSurface);
                         if (sdlEnabled) SDLSurface.setNativeSurface(mNativeSurface);
+                        refreshSize(true);
                         return;
                     }
                     isCalled = true;
@@ -200,6 +245,7 @@ public class MinecraftGLSurface extends View implements GrabListener, DirectGame
 
                 @Override
                 public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture surface) {
+                    surfaceState(false);
                     /*
                     Surface recreation in TextureView can only really happen once, when turning
                     into a floating window. Subsequent turns to floating window no longer trigger
@@ -438,9 +484,11 @@ public class MinecraftGLSurface extends View implements GrabListener, DirectGame
             Log.e("MGLSurface", String.format("Impossible resolution : %dx%d", newWidth, newHeight));
             return;
         }
+        if (!immediate && appliedWidth == newWidth && appliedHeight == newHeight
+                && appliedSdl == sdlEnabled && windowWidth == newWidth && windowHeight == newHeight) return;
         windowWidth = newWidth;
         windowHeight = newHeight;
-        if(mSurface == null){
+        if(mSurface == null || !surfaceReady){
             Log.w("MGLSurface", "Attempt to refresh size on null surface");
             return;
         }
@@ -451,28 +499,23 @@ public class MinecraftGLSurface extends View implements GrabListener, DirectGame
             }
         }else{
             TextureView view = (TextureView)mSurface;
-            if(view.getSurfaceTexture() != null){
-                view.getSurfaceTexture().setDefaultBufferSize(windowWidth, windowHeight);
-            }
+            SurfaceTexture texture = view.getSurfaceTexture();
+            if (texture == null) return;
+            texture.setDefaultBufferSize(windowWidth, windowHeight);
         }
         if (sdlEnabled) SDLActivity.getSDLSurface().nativeResize(windowWidth, windowHeight);
 
         CallbackBridge.sendUpdateWindowSize(windowWidth, windowHeight);
+        if (appliedWidth != newWidth || appliedHeight != newHeight) updateFrameTiming(true);
+        appliedWidth = newWidth;
+        appliedHeight = newHeight;
+        appliedSdl = sdlEnabled;
     }
 
     private void realStart(Surface surface){
         // Initial size set. Request immedate refresh, otherwise the initial width and height for the game
         // may be broken/unknown.
         refreshSize(true);
-        // Ensures we run at correct refresh rate (should also NOT change the resolution being used)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            float maxHz = 120f; // Set to 120 by default just to be safe
-            for (float altHz : getDisplay().getMode().getAlternativeRefreshRates()) {
-                maxHz = Math.max(maxHz, altHz);
-            }
-            surface.setFrameRate(maxHz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS);
-        }
-
         //Load Minecraft options:
         MCOptionUtils.set("fullscreen", "off");
         MCOptionUtils.set("overrideWidth", String.valueOf(windowWidth));
@@ -498,7 +541,10 @@ public class MinecraftGLSurface extends View implements GrabListener, DirectGame
 
     @Override
     public void onGrabState(boolean isGrabbing) {
-        post(()->updateGrabState(isGrabbing));
+        post(() -> {
+            updateGrabState(isGrabbing);
+            updateFrameTiming(false);
+        });
     }
 
     private TouchEventProcessor pickEventProcessor(boolean isGrabbing) {

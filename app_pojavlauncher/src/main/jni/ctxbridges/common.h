@@ -15,6 +15,7 @@ typedef struct {
 } basic_render_window_t;
 
 // Count successful posts to the game window only, never an offscreen surface.
+void begin_game_frame(void) __attribute__((visibility("hidden")));
 void record_game_frame(void) __attribute__((visibility("hidden")));
 
 #endif //POJAVLAUNCHER_COMMON_H

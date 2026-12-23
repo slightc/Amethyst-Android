@@ -35,6 +35,7 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
 
     private final FrameRateOverlay frameRateOverlay;
     private boolean originalFrameRate;
+    private Switch capSwitch;
     private SharedPreferences.Editor mEditor;
     @SuppressLint("UseSwitchCompatOrMaterialCode")
     private Switch frameRateSwitch, mGyroSwitch, mGyroXSwitch, mGyroYSwitch, mGestureSwitch, mMouseGrabSwitch, mKeyboardPanningSwitch;
@@ -54,6 +55,7 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
 
     @Override
     protected void onInflate() {
+        frameRateOverlay.settingsOpen(true);
         bindLayout();
         Tools.runOnUiThread(() -> {
             this.setupListeners();
@@ -63,6 +65,7 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
 
     @Override
     protected void onDestroy() {
+        frameRateOverlay.settingsOpen(false);
         removeListeners();
     }
 
@@ -104,8 +107,28 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
         ConstraintLayout.LayoutParams row = new ConstraintLayout.LayoutParams(gyro.width, gyro.height);
         row.startToStart = gyro.startToStart;
         row.topToBottom = gyro.topToBottom;
-        gyro.topToBottom = frameRateSwitch.getId();
+
         parent.addView(frameRateSwitch, parent.indexOfChild(mGyroSwitch), row);
+        capSwitch = new Switch(parent.getContext());
+        capSwitch.setId(View.generateViewId());
+        capSwitch.setText("zh".equals(locale.getLanguage()) ? "限制 60 FPS" : "Limit to 60 FPS");
+        capSwitch.setChecked(frameRateOverlay.isCapped());
+        ConstraintLayout.LayoutParams capRow = new ConstraintLayout.LayoutParams(gyro.width, gyro.height);
+        capRow.startToStart = gyro.startToStart;
+        capRow.topToBottom = frameRateSwitch.getId();
+        parent.addView(capSwitch, parent.indexOfChild(mGyroSwitch), capRow);
+
+        android.widget.Button report = new android.widget.Button(parent.getContext());
+        report.setId(View.generateViewId());
+        report.setText("zh".equals(locale.getLanguage())
+                ? (traditional ? "幀時間報告" : "帧时间报告") : "Frame time report");
+        report.setOnClickListener(v -> frameRateOverlay.showReport());
+        ConstraintLayout.LayoutParams reportRow = new ConstraintLayout.LayoutParams(
+                gyro.width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        reportRow.startToStart = gyro.startToStart;
+        reportRow.topToBottom = capSwitch.getId();
+        parent.addView(report, parent.indexOfChild(mGyroSwitch), reportRow);
+        gyro.topToBottom = report.getId();
         mGyroSwitch.setLayoutParams(gyro);
     }
 
@@ -272,6 +295,7 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
     private void setupCancelButton() {
         setStartButtonListener(android.R.string.cancel, v -> cancel());
         setEndButtonListener(android.R.string.ok, v -> {
+            frameRateOverlay.setCapped(capSwitch.isChecked());
             mEditor.apply();
             disappear(true);
         });

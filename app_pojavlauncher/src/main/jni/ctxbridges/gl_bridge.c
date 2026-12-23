@@ -187,10 +187,11 @@ void gl_swap_buffers() {
         currentBundle->state = STATE_RENDERER_ALIVE;
     }
     if (currentBundle->surface != NULL) {
+        bool game = currentBundle->nativeSurface != NULL &&
+                (basic_render_window_t*) currentBundle == pojav_environ->mainWindowBundle;
+        if (game) begin_game_frame();
         if (eglSwapBuffers_p(g_EglDisplay, currentBundle->surface)) {
-            if (currentBundle->nativeSurface != NULL &&
-                    (basic_render_window_t*) currentBundle == pojav_environ->mainWindowBundle)
-                record_game_frame();
+            if (game) record_game_frame();
         } else if (eglGetError_p() == EGL_BAD_SURFACE) {
             eglMakeCurrent_p(g_EglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
             currentBundle->newNativeSurface = NULL;

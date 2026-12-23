@@ -122,10 +122,14 @@ void osm_swap_buffers() {
     osm_apply_current_ll();
     glFinish_p(); // this will force osmesa to write the last rendered image into the buffer
 
+    bool game = currentBundle->nativeSurface != NULL && !currentBundle->disable_rendering &&
+            (basic_render_window_t*) currentBundle == pojav_environ->mainWindowBundle;
+    if (game) begin_game_frame();
+
     if (currentBundle->nativeSurface != NULL && !currentBundle->disable_rendering) {
         if (ANativeWindow_unlockAndPost(currentBundle->nativeSurface) != 0)
             osm_release_window();
-        else if ((basic_render_window_t*) currentBundle == pojav_environ->mainWindowBundle)
+        else if (game)
             record_game_frame();
     }
 }

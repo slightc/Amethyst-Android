@@ -1,5 +1,8 @@
 package net.kdt.pojavlaunch.prefs;
 
+import android.app.Activity;
+import android.content.Intent;
+import net.kdt.pojavlaunch.MinecraftGLSurface;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -15,6 +18,32 @@ import androidx.annotation.Keep;
 public final class FrameRateOverlay extends View implements Runnable {
     static final String PREFERENCE = "showFrameRateGraph";
     public static native int nativeFrameCount();
+    public static native void nativeConfigure(boolean capped, boolean record, boolean reset);
+    static native int[] nativeSnapshot();
+
+    private final MinecraftGLSurface surface;
+    private final FrameReport report;
+    private final String capKey;
+    private boolean capped;
+
+    boolean isCapped() { return capped; }
+
+    void setCapped(boolean value) {
+        if (capped == value) return;
+        capped = value;
+        LauncherPreferences.DEFAULT_PREF.edit().putBoolean(capKey, value).apply();
+        surface.setCap60(value);
+        updateSampling();
+        invalidate();
+    }
+
+    void settingsOpen(boolean open) { surface.setSettingsOpen(open); }
+
+    void showReport() { report.show(capped); }
+
+    public boolean handleExport(int request, int result, Intent data) {
+        return report.handleExport(request, result, data);
+    }
 
     private final FrameRateHistory history = new FrameRateHistory();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -31,8 +60,14 @@ public final class FrameRateOverlay extends View implements Runnable {
     }
     private String scale = "0–60 · 15 s";
 
-    public FrameRateOverlay(FrameLayout container) {
+    public FrameRateOverlay(FrameLayout container, Activity activity, MinecraftGLSurface surface,
+                            boolean performancePreset) {
         super(container.getContext());
+        this.surface = surface;
+        report = new FrameReport(activity, surface);
+        capKey = performancePreset ? "cap60MakeUpPerformance" : "cap60Other";
+        capped = LauncherPreferences.DEFAULT_PREF.getBoolean(capKey, performancePreset);
+        surface.setCap60(capped);
         density = getResources().getDisplayMetrics().density;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         setFocusable(false);
@@ -97,7 +132,7 @@ public final class FrameRateOverlay extends View implements Runnable {
         // Allow sampling jitter around common caps without constantly rescaling.
         float peak = 0;
         for (int i = 0; i < history.intervals(); i++) peak = Math.max(peak, history.sample(i));
-        int limit = Math.max(renderScale == null ? 60 : 120, 30 * (int) Math.ceil((peak - 2) / 30));
+        int limit = Math.max(capped ? 90 : (renderScale == null ? 60 : 120), 30 * (int) Math.ceil((peak - 2) / 30));
         if (limit != ceiling) {
             ceiling = limit;
             scale = "0–" + limit + " · 15 s";
@@ -131,8 +166,8 @@ public final class FrameRateOverlay extends View implements Runnable {
         paint.setColor(0x40FFFFFF);
         canvas.drawLine(9, 41, 135, 41, paint);
         canvas.drawLine(9, 53, 135, 53, paint);
-        if (renderScale != null) {
-            float target = 53 - 24 * 90f / ceiling;
+        if (capped || renderScale != null) {
+            float target = 53 - 24 * (capped ? 60f : 90f) / ceiling;
             paint.setColor(0xCCFFCB64);
             canvas.drawLine(9, target, 135, target, paint);
         }

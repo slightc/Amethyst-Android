@@ -7,6 +7,10 @@
 #include <fcntl.h>
 #include <string.h>
 #include <errno.h>
+#include <stdatomic.h>
+#include <stdint.h>
+#include <poll.h>
+#include <time.h>
 #include <stdlib.h>
 #include <environ/environ.h>
 
@@ -25,14 +29,35 @@ static int pfd[2];
 static pthread_t logger;
 static jmethodID logger_onEventLogged;
 static volatile jobject logListener = NULL;
-static int latestlog_fd = -1;
+static _Atomic int latestlog_fd = -1;
+static _Atomic bool log_dirty;
 
+// Keep writes visible to log sharing immediately. Only the pipe reader pays
+// the periodic storage barrier, even for messages written from Java.
+static void sync_log(void) {
+    int fd = atomic_load(&latestlog_fd);
+    if (fd < 0 || !atomic_exchange(&log_dirty, false)) return;
+    int result;
+    do { result = fdatasync(fd); } while (result < 0 && errno == EINTR);
+    if (result < 0) atomic_store(&log_dirty, true);
+}
+
+static int64_t log_time_ms(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return now.tv_sec * 1000LL + now.tv_nsec / 1000000;
+}
 
 static bool recordBuffer(char* buf, ssize_t len) {
     if(strstr(buf, "Session ID is")) return false;
-    if(latestlog_fd != -1) {
-        write(latestlog_fd, buf, len);
-        fdatasync(latestlog_fd);
+    int fd = atomic_load(&latestlog_fd);
+    while (fd >= 0 && len > 0) {
+        ssize_t n = write(fd, buf, len);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        atomic_store(&log_dirty, true);
+        buf += n;
+        len -= n;
     }
     return true;
 }
@@ -44,7 +69,22 @@ static void *logger_thread() {
     (*dvm)->AttachCurrentThread(dvm, &env, NULL);
     ssize_t  rsize;
     char buf[2050];
-    while((rsize = read(pfd[0], buf, sizeof(buf)-1)) > 0) {
+    struct pollfd input = { .fd = pfd[0], .events = POLLIN };
+    int64_t due = log_time_ms() + 1000;
+    for (;;) {
+        int64_t now = log_time_ms();
+        if (now >= due) {
+            sync_log();
+            due = log_time_ms() + 1000;
+            continue;
+        }
+        int ready = poll(&input, 1, (int)(due - now));
+        if (!ready || (ready < 0 && errno == EINTR)) continue;
+        if (ready < 0) break;
+        rsize = read(input.fd, buf, sizeof(buf)-1);
+        if (rsize < 0 && errno == EINTR) continue;
+        if (rsize <= 0) break;
+        buf[rsize] = 0; // terminate before filtering with strstr
         bool shouldRecordString = recordBuffer(buf, rsize); //record with newline int latestlog
         if(buf[rsize-1]=='\n') {
             rsize=rsize-1; //truncate
@@ -56,12 +96,14 @@ static void *logger_thread() {
             (*env)->DeleteLocalRef(env, writeString);
         }
     }
+    sync_log();
     (*dvm)->DetachCurrentThread(dvm);
     return NULL;
 }
 JNIEXPORT void JNICALL
 Java_net_kdt_pojavlaunch_Logger_begin(JNIEnv *env, __attribute((unused)) jclass clazz, jstring logPath) {
     if(latestlog_fd != -1) {
+        sync_log();
         int localfd = latestlog_fd;
         latestlog_fd = -1;
         close(localfd);
@@ -85,7 +127,7 @@ Java_net_kdt_pojavlaunch_Logger_begin(JNIEnv *env, __attribute((unused)) jclass 
     const char* logFilePath = (*env)->GetStringUTFChars(env, logPath, NULL);
     latestlog_fd = open(logFilePath, O_WRONLY | O_TRUNC);
     if(latestlog_fd == -1) {
-        latestlog_fd = 0;
+        (*env)->ReleaseStringUTFChars(env, logPath, logFilePath);
         (*env)->ThrowNew(env, ioeClass, strerror(errno));
         return;
     }
@@ -94,13 +136,14 @@ Java_net_kdt_pojavlaunch_Logger_begin(JNIEnv *env, __attribute((unused)) jclass 
     /* spawn the logging thread */
     int result = pthread_create(&logger, 0, logger_thread, 0);
     if(result != 0) {
-        close(latestlog_fd);
+        close(atomic_exchange(&latestlog_fd, -1));
         (*env)->ThrowNew(env, ioeClass, strerror(result));
     }
-    pthread_detach(logger);
+    if (result == 0) pthread_detach(logger);
 }
 
 _Noreturn void nominal_exit(int code, bool is_signal) {
+    if (!is_signal) sync_log();
     JNIEnv *env;
     jint errorCode = (*exitTrap_jvm)->GetEnv(exitTrap_jvm, (void**)&env, JNI_VERSION_1_6);
     if(errorCode == JNI_EDETACHED) {
