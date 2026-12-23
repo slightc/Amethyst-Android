@@ -17,8 +17,14 @@ Entity Culling is opt-in. It skips rendering occluded entities and block
 entities. It shares Fabric API with Controlify, including when one of the
 two switches is turned off. A local Fabric API takes precedence.
 
-The MakeUp 90 presets respect the launcher resolution. They apply no
-startup cap or automatic resizing. The quick settings slider previews
+MakeUp Natural retains the Natural 90 lighting, clouds and TAA settings.
+Minecraft controls the frame limit. The launcher keeps your selected resolution.
+On the first successful MakeUp launch, verified legacy archives are moved to
+`.amethyst-legacy-shaders` in the game directory. Natural settings are copied
+only if no new settings exist. A Village-only installation needs one download
+of the original 9.6b ZIP. Other shader packs are untouched.
+
+The quick settings slider previews
 a manual change. Confirm to save or cancel to restore the previous value.
 Compare the same view in a loaded village at the same scale, with only
 Entity Culling toggled. Check entities as they emerge from behind walls.

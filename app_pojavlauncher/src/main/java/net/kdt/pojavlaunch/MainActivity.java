@@ -133,7 +133,7 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
 
         minecraftProfile = LauncherProfiles.getCurrentProfile();
         Tools.useANGLE = minecraftProfile.useANGLE;
-        showRenderScale = minecraftProfile.shaderSupport && ShaderPack.selected(minecraftProfile).targets90Fps();
+        showRenderScale = minecraftProfile.shaderSupport && ShaderPack.selected(minecraftProfile) == ShaderPack.MAKEUP_NATURAL;
 
         String gameDirPath = Tools.getGameDirPath(minecraftProfile).getAbsolutePath();
         MCOptionUtils.load(gameDirPath);

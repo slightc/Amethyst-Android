@@ -29,7 +29,7 @@ final class ShaderControls {
     private final Button picker;
     private final TextView note;
     private MinecraftProfile profile;
-    private ShaderPack pack = ShaderPack.MAKEUP;
+    private ShaderPack pack = ShaderPack.MAKEUP_NATURAL;
     private boolean standalone, busy;
     private String version = "";
 
@@ -110,10 +110,8 @@ final class ShaderControls {
     }
 
     private String nameOf(ShaderPack option) {
-        if (option == ShaderPack.MAKEUP_VILLAGE_90)
-            return t(option.label, "MakeUp · 村庄 90", "MakeUp · 村莊 90");
-        return option == ShaderPack.MAKEUP_NATURAL_90
-                ? t(option.label, "MakeUp · 自然 90", "MakeUp · 自然 90") : option.label;
+        return option == ShaderPack.MAKEUP_NATURAL
+                ? t(option.label, "MakeUp · 自然", "MakeUp · 自然") : option.label;
     }
 
     private void refresh() {
@@ -125,32 +123,21 @@ final class ShaderControls {
         boolean cached = false;
         for (ShaderPack option : ShaderPack.values()) cached |= option.downloaded(profile);
         picker.setVisibility(enabled || cached ? View.VISIBLE : View.GONE);
-        picker.setText(enabled ? nameOf(pack) + " " + pack.version + "  ▾" : t("Manage shader packs", "管理光影包", "管理光影包"));
+        picker.setText(enabled ? nameOf(pack) + "  ▾" : t("Manage shader packs", "管理光影包", "管理光影包"));
         note.setVisibility(enabled || !supported() ? View.VISIBLE : View.GONE);
         if (!supported()) {
             note.setText(t("No bundled packs for this version", "此版本暂无适用光影包", "此版本暫無適用光影包"));
         } else if (enabled) {
             String status = pack.downloaded(profile)
                     ? t("Downloaded", "已下载", "已下載") : t("Download on save", "保存时下载", "儲存時下載");
-            if (pack == ShaderPack.MAKEUP_VILLAGE_90) {
-                note.setText(t("Natural 90 with shorter shadows (40 blocks for terrain, 16 for entities). Block entity shadows are off. Keeps your view distance and resolution.",
-                        "沿用自然 90 的光照和云层。地形投影约 40 格，实体投影约 16 格，关闭箱子等方块实体的投影。保持设定的视距和分辨率。",
-                        "沿用自然 90 的光照和雲層。地形投影約 40 格，實體投影約 16 格，關閉箱子等方塊實體的投影。保留設定的視距和解析度。"));
-                return;
-            }
-            if (pack == ShaderPack.MAKEUP_NATURAL_90) {
-                note.setText(t("Targets 90 FPS with nearby shadows, brighter daylight in shade, natural clouds and TAA. Keeps your selected resolution.",
+            if (pack == ShaderPack.MAKEUP_NATURAL) {
+                note.setText(pack.version + " · " + status + "\n" + t(
+                        "Nearby shadows, natural clouds, TAA and brighter daylight under trees. Keeps your selected resolution.",
                         "近景动态阴影、自然体积云和 TAA，提亮白天的树荫。保持你设置的分辨率。",
                         "近景動態陰影、自然體積雲和 TAA，提亮白天的樹蔭。保留你設定的解析度。"));
                 return;
             }
-            if (pack == ShaderPack.MAKEUP_90) {
-                note.setText(t("Disables dynamic shadows and keeps your selected resolution.",
-                        "关闭动态阴影，保持你设置的分辨率。",
-                        "關閉動態陰影，保留你設定的解析度。"));
-                return;
-            }
-            note.setText(status + t(" · Iris selects a compatible Sodium build.",
+            note.setText(pack.version + " · " + status + t(" · Iris selects a compatible Sodium build.",
                     " · 自动匹配 Iris 和 Sodium，关闭后恢复原设置。", " · 自動配對 Iris 和 Sodium，關閉後恢復原設定。"));
         }
     }
