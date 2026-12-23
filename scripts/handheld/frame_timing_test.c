@@ -4,17 +4,19 @@
 #include "frame_timing.h"
 
 int main(void) {
-    int64_t period = FRAME_PERIOD_NS, t = 2000000000LL;
-    int64_t deadline = next_deadline(0, t);
-    assert(deadline == t + period);
-    for (int i = 0; i < 72000; ++i) {
-        int64_t wake = deadline + (i % 10) * 100000;
-        deadline = next_deadline(deadline, wake);
-        assert(deadline == t + (i + 2) * period);
-    }
-    int64_t late = deadline + 45000000;
-    assert(next_deadline(deadline, late) == late + period);
+    // A change of in-game limit must be reflected in the recorded intervals.
     static frame_history_t h;
+    int64_t t = 2000000000LL;
+    const int rates[] = {30, 60, 90, 120, 144, 60, 90};
+    frame_post(&h, t, t);
+    for (unsigned i = 0; i < sizeof(rates) / sizeof(rates[0]); ++i) {
+        int64_t interval = 1000000000LL / rates[i];
+        t += interval;
+        frame_post(&h, t - 150000, t);
+        assert(h.samples[i][0] == interval / 1000 && h.samples[i][1] == 150);
+    }
+    h.last = h.cursor = h.count = 0;
+    const int64_t period = 1000000000LL / 90;
     static int32_t samples[FRAME_HISTORY_SIZE * 2];
     frame_post(&h, t, t + 100000);
     assert(!frame_copy(&h, samples));
@@ -24,7 +26,7 @@ int main(void) {
     }
     assert(frame_copy(&h, samples) == FRAME_HISTORY_SIZE * 2);
     for (int i = 0; i < FRAME_HISTORY_SIZE; ++i) {
-        assert(samples[2*i] == 16666 && samples[2*i+1] == i + 18);
+        assert(samples[2*i] == 11111 && samples[2*i+1] == i + 18);
     }
     h.last = 0;
     frame_post(&h, t, t + 10000000000LL);

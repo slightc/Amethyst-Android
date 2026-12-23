@@ -5,7 +5,7 @@ import java.io.Writer;
 import java.util.Arrays;
 import java.util.Locale;
 
-/** Snapshot of successful main-window posts. Submission includes driver waits, not limiter sleep. */
+/** Snapshot of successful main-window posts. Submission includes driver waits. */
 final class FrameStats {
     private final int[] pairs;
     final int count, p50, p95, p99, submitP99;

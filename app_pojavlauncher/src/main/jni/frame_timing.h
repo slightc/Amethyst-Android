@@ -4,15 +4,7 @@
 #include <stdint.h>
 #include <limits.h>
 
-#define FRAME_PERIOD_NS 16666667LL
 #define FRAME_HISTORY_SIZE 7200
-
-// Keep a fixed phase across normal scheduler jitter, but never try to make
-// up multiple frames after a slow render or a suspended window.
-static inline int64_t next_deadline(int64_t deadline, int64_t now) {
-    if (!deadline || now - deadline > 1000000LL) deadline = now;
-    return deadline + FRAME_PERIOD_NS;
-}
 
 static inline int32_t frame_micros(int64_t ns) {
     int64_t us = ns / 1000;

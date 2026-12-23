@@ -20,14 +20,21 @@ public final class FrameStatsTest {
         assert stats.summary(true).contains("15.4 FPS");
         assert stats.summary(false).contains("33.33");
         StringWriter csv = new StringWriter();
-        stats.write(csv, "60,1560,720,120.0");
+        stats.write(csv, "0,1560,720,120.0");
         String[] lines = csv.toString().split("\n");
         assert lines.length == 201;
-        assert lines[1].equals("1,80000,80000,100,60,1560,720,120.0");
+        assert lines[1].equals("1,80000,80000,100,0,1560,720,120.0");
         assert lines[2].startsWith("2,96667,16667,100,");
         assert lines[200].startsWith("200," + (197 * 16667 + 163333) + ",");
         FrameStats single = new FrameStats(new int[] {20000, 99});
         assert single.fps == 50 && single.low == 50 && single.p99 == 20000;
+        for (int fps : new int[]{30, 60, 90, 120, 144}) {
+            int[] samples = new int[2 * fps];
+            for (int i = 0; i < fps; ++i) samples[2 * i] = 1_000_000 / fps;
+            FrameStats run = new FrameStats(samples);
+            assert Math.abs(run.fps - fps) < 0.02;
+            assert Math.abs(run.low - fps) < 0.02;
+        }
         System.out.println("Frame report OK");
     }
 }

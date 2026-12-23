@@ -35,7 +35,6 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
 
     private final FrameRateOverlay frameRateOverlay;
     private boolean originalFrameRate;
-    private Switch capSwitch;
     private SharedPreferences.Editor mEditor;
     @SuppressLint("UseSwitchCompatOrMaterialCode")
     private Switch frameRateSwitch, mGyroSwitch, mGyroXSwitch, mGyroYSwitch, mGestureSwitch, mMouseGrabSwitch, mKeyboardPanningSwitch;
@@ -109,15 +108,6 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
         row.topToBottom = gyro.topToBottom;
 
         parent.addView(frameRateSwitch, parent.indexOfChild(mGyroSwitch), row);
-        capSwitch = new Switch(parent.getContext());
-        capSwitch.setId(View.generateViewId());
-        capSwitch.setText("zh".equals(locale.getLanguage()) ? "限制 60 FPS" : "Limit to 60 FPS");
-        capSwitch.setChecked(frameRateOverlay.isCapped());
-        ConstraintLayout.LayoutParams capRow = new ConstraintLayout.LayoutParams(gyro.width, gyro.height);
-        capRow.startToStart = gyro.startToStart;
-        capRow.topToBottom = frameRateSwitch.getId();
-        parent.addView(capSwitch, parent.indexOfChild(mGyroSwitch), capRow);
-
         android.widget.Button report = new android.widget.Button(parent.getContext());
         report.setId(View.generateViewId());
         report.setText("zh".equals(locale.getLanguage())
@@ -126,7 +116,7 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
         ConstraintLayout.LayoutParams reportRow = new ConstraintLayout.LayoutParams(
                 gyro.width, ViewGroup.LayoutParams.WRAP_CONTENT);
         reportRow.startToStart = gyro.startToStart;
-        reportRow.topToBottom = capSwitch.getId();
+        reportRow.topToBottom = frameRateSwitch.getId();
         parent.addView(report, parent.indexOfChild(mGyroSwitch), reportRow);
         gyro.topToBottom = report.getId();
         mGyroSwitch.setLayoutParams(gyro);
@@ -295,7 +285,6 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
     private void setupCancelButton() {
         setStartButtonListener(android.R.string.cancel, v -> cancel());
         setEndButtonListener(android.R.string.ok, v -> {
-            frameRateOverlay.setCapped(capSwitch.isChecked());
             mEditor.apply();
             disappear(true);
         });

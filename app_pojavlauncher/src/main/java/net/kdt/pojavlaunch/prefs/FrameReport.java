@@ -33,7 +33,7 @@ final class FrameReport {
         zh = "zh".equals(host.getResources().getConfiguration().locale.getLanguage());
     }
 
-    void show(boolean capped) {
+    void show() {
         int[] pairs = FrameRateOverlay.nativeSnapshot();
         AlertDialog.Builder dialog = new AlertDialog.Builder(host)
                 .setTitle(zh ? "帧时间报告" : "Frame time report")
@@ -46,14 +46,14 @@ final class FrameReport {
         FrameStats stats = new FrameStats(pairs);
         int w = CallbackBridge.windowWidth, h = CallbackBridge.windowHeight;
         float hz = host.getWindowManager().getDefaultDisplay().getRefreshRate();
-        String cap = capped ? "60 FPS" : (zh ? "未限制" : "Off");
-        String info = String.format(Locale.US, "%d × %d · %.1f Hz\n%s%s\n\n", w, h, hz,
-                zh ? "启动器限帧  " : "Launcher cap  ", cap);
+        String info = String.format(Locale.US, "%d × %d · %.1f Hz\n%s\n\n", w, h, hz,
+                zh ? "帧率上限由游戏控制" : "Frame limit controlled by the game");
         dialog.setMessage(info + stats.summary(zh))
                 .setNeutralButton(zh ? "重新统计" : "Reset", (d, which) -> surface.updateFrameTiming(true))
                 .setPositiveButton(zh ? "导出 CSV" : "Export CSV", (d, which) -> {
                     pending = stats;
-                    settings = (capped ? 60 : 0) + "," + w + "," + h + "," + hz;
+                    // Preserve the v7 CSV schema. Zero denotes no launcher limit.
+                    settings = "0," + w + "," + h + "," + hz;
                     Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                             .addCategory(Intent.CATEGORY_OPENABLE).setType("text/csv")
                             .putExtra(Intent.EXTRA_TITLE, "Amethyst-frames-" + System.currentTimeMillis() + ".csv");

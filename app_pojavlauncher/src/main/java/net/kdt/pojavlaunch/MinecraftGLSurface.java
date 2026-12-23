@@ -74,13 +74,7 @@ public class MinecraftGLSurface extends View implements GrabListener, DirectGame
     View mSurface;
     Surface mNativeSurface;
     private int appliedWidth, appliedHeight;
-    private boolean appliedSdl, cap60, foreground, settingsOpen, surfaceReady;
-
-    public void setCap60(boolean enabled) {
-        cap60 = enabled;
-        updateFrameTiming(true);
-        requestRate();
-    }
+    private boolean appliedSdl, foreground, settingsOpen, surfaceReady;
 
     public void setForeground(boolean active) {
         foreground = active;
@@ -93,26 +87,15 @@ public class MinecraftGLSurface extends View implements GrabListener, DirectGame
     }
 
     public void updateFrameTiming(boolean reset) {
-        FrameRateOverlay.nativeConfigure(cap60, foreground && surfaceReady && !settingsOpen
+        FrameRateOverlay.nativeConfigure(foreground && surfaceReady && !settingsOpen
                 && CallbackBridge.isGrabbing(), reset);
     }
 
     private void surfaceState(boolean ready) {
         surfaceReady = ready;
         updateFrameTiming(false);
-        if (ready) requestRate();
     }
 
-    private void requestRate() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !surfaceReady ||
-                mNativeSurface == null || !mNativeSurface.isValid()) return;
-        try {
-            // A hint, not a mode switch. Let Android choose a compatible refresh rate.
-            mNativeSurface.setFrameRate(cap60 ? 60f : 0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            Log.w("MGLSurface", "Display rate request unavailable", e);
-        }
-    }
     String TAG = "MinecraftGLSurface";
 
     private final InGameEventProcessor mIngameProcessor = new InGameEventProcessor(mSensitivityFactor);

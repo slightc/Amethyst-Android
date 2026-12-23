@@ -6,7 +6,6 @@
 #include <stdint.h>
 #include <stdatomic.h>
 #include <time.h>
-#include <errno.h>
 #include <pthread.h>
 #include "frame_timing.h"
 #include <stdio.h>
@@ -233,11 +232,11 @@ EXTERNAL_API void pojavSetWindowHint(int hint, int value) {
 // The render thread never calls Java or allocates memory for the HUD or report.
 static _Atomic uint32_t game_frames;
 static _Atomic unsigned timing_state;
-enum { CAP = 1, RECORD = 2, GENERATION = 4 };
+enum { RECORD = 1, GENERATION = 2 };
 static pthread_mutex_t history_lock = PTHREAD_MUTEX_INITIALIZER;
 static frame_history_t history;
 static _Thread_local unsigned frame_state;
-static _Thread_local int64_t deadline, swap_start;
+static _Thread_local int64_t swap_start;
 
 static int64_t frame_time_ns(void) {
     struct timespec ts;
@@ -246,23 +245,9 @@ static int64_t frame_time_ns(void) {
 }
 
 void begin_game_frame(void) {
-    unsigned state = atomic_load(&timing_state);
-    if (frame_state != state) deadline = 0;
-    frame_state = state;
-    if (!(state & (CAP | RECORD))) return;
-    int64_t now = frame_time_ns();
-    if (state & CAP) {
-        // Sleep only the unused part of this interval. The previous swap and
-        // the game's own limiter both consume the same budget.
-        int64_t left = deadline - now;
-        if (left > 0) {
-            struct timespec delay = { .tv_sec = 0, .tv_nsec = left };
-            while (nanosleep(&delay, &delay) < 0 && errno == EINTR) {}
-            now = frame_time_ns();
-        }
-        deadline = next_deadline(deadline, now);
-    }
-    swap_start = now;
+    // Minecraft owns frame pacing. Only timestamp the start of a measured swap.
+    frame_state = atomic_load(&timing_state);
+    if (frame_state & RECORD) swap_start = frame_time_ns();
 }
 
 void record_game_frame(void) {
@@ -277,15 +262,15 @@ void record_game_frame(void) {
 
 JNIEXPORT void JNICALL
 Java_net_kdt_pojavlaunch_prefs_FrameRateOverlay_nativeConfigure(ABI_COMPAT JNIEnv *env,
-        ABI_COMPAT jclass clazz, jboolean capped, jboolean record, jboolean reset) {
+        ABI_COMPAT jclass clazz, jboolean record, jboolean reset) {
     pthread_mutex_lock(&history_lock);
     unsigned state = atomic_load(&timing_state);
-    unsigned flags = (capped ? CAP : 0) | (record ? RECORD : 0);
-    if (reset || (state & (CAP | RECORD)) != flags) {
-        if (reset || ((state ^ flags) & CAP)) history.cursor = history.count = 0;
+    unsigned flags = record ? RECORD : 0;
+    if (reset || (state & RECORD) != flags) {
+        if (reset) history.cursor = history.count = 0;
         history.last = 0;
         // A swap in flight during a pause or reset must not enter the new run.
-        atomic_store(&timing_state, ((state & ~(CAP | RECORD)) + GENERATION) | flags);
+        atomic_store(&timing_state, ((state & ~RECORD) + GENERATION) | flags);
     }
     pthread_mutex_unlock(&history_lock);
 }

@@ -224,7 +224,7 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     protected void initLayout(int resId) {
         setContentView(resId);
         bindValues();
-        frameRateOverlay = new FrameRateOverlay(contentFrame, this, minecraftGLView, showRenderScale);
+        frameRateOverlay = new FrameRateOverlay(contentFrame, this, minecraftGLView);
         if (showRenderScale) frameRateOverlay.showRenderScale(Math.round(LauncherPreferences.PREF_SCALE_FACTOR * 100));
         mControlLayout.setMenuListener(this);
 
