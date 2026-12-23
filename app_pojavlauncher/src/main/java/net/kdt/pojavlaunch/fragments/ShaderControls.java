@@ -109,6 +109,11 @@ final class ShaderControls {
         draft.shaderPack = pack.name();
     }
 
+    private String nameOf(ShaderPack option) {
+        return option == ShaderPack.MAKEUP_NATURAL_90
+                ? t(option.label, "MakeUp · 自然 90", "MakeUp · 自然 90") : option.label;
+    }
+
     private void refresh() {
         if (profile == null) return;
         boolean enabled = toggle.isChecked();
@@ -118,13 +123,19 @@ final class ShaderControls {
         boolean cached = false;
         for (ShaderPack option : ShaderPack.values()) cached |= option.downloaded(profile);
         picker.setVisibility(enabled || cached ? View.VISIBLE : View.GONE);
-        picker.setText(enabled ? pack.label + " " + pack.version + "  ▾" : t("Manage shader packs", "管理光影包", "管理光影包"));
+        picker.setText(enabled ? nameOf(pack) + " " + pack.version + "  ▾" : t("Manage shader packs", "管理光影包", "管理光影包"));
         note.setVisibility(enabled || !supported() ? View.VISIBLE : View.GONE);
         if (!supported()) {
             note.setText(t("No bundled packs for this version", "此版本暂无适用光影包", "此版本暫無適用光影包"));
         } else if (enabled) {
             String status = pack.downloaded(profile)
                     ? t("Downloaded", "已下载", "已下載") : t("Download on save", "保存时下载", "儲存時下載");
+            if (pack == ShaderPack.MAKEUP_NATURAL_90) {
+                note.setText(t("Targets 90 FPS with nearby shadows, brighter daylight in shade, natural clouds and TAA. Resolution adapts during play.",
+                        "近景动态阴影、自然体积云和 TAA，提亮白天的树荫。目标 90 FPS，持续掉帧时自动降低分辨率。",
+                        "近景動態陰影、自然體積雲和 TAA，提亮白天的樹蔭。目標 90 FPS，持續掉幀時自動降低解析度。"));
+                return;
+            }
             if (pack == ShaderPack.MAKEUP_90) {
                 note.setText(t("Targets 90 FPS without shadows. Resolution starts at up to 720p and may drop during play. Adjust it manually to override for this session.",
                         "目标 90 FPS，关闭动态阴影。渲染短边最高约 720 像素，持续掉帧时自动降低。游戏内可手动接管本次分辨率。",
@@ -147,7 +158,7 @@ final class ShaderControls {
             if (deleting ? !local : !option.supports(version)) continue;
             if (option == pack && toggle.isChecked()) selected = rows.size();
             options.add(option);
-            rows.add(option.label + (local && !deleting ? "  ✓" : ""));
+            rows.add(nameOf(option) + (local && !deleting ? "  ✓" : ""));
         }
         if (rows.isEmpty() && !deleting && downloaded) {
             choose(true);
@@ -178,7 +189,7 @@ final class ShaderControls {
                     "有配置正在使用，请先切换或关闭光影并保存。", "有設定正在使用，請先切換或關閉光影並儲存。"), Toast.LENGTH_LONG).show();
             return;
         }
-        new AlertDialog.Builder(context).setTitle(option.label)
+        new AlertDialog.Builder(context).setTitle(nameOf(option))
                 .setMessage(t("Delete the downloaded ZIP now? Shader settings will be kept.",
                         "立即删除已下载的 ZIP？光影参数会保留。", "立即刪除已下載的 ZIP？光影參數會保留。"))
                 .setNegativeButton(android.R.string.cancel, null)

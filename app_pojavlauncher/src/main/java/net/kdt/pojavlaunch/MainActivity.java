@@ -152,7 +152,7 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
 
         minecraftProfile = LauncherProfiles.getCurrentProfile();
         Tools.useANGLE = minecraftProfile.useANGLE;
-        if (minecraftProfile.shaderSupport && ShaderPack.selected(minecraftProfile) == ShaderPack.MAKEUP_90) {
+        if (minecraftProfile.shaderSupport && ShaderPack.selected(minecraftProfile).targets90Fps()) {
             originalScale = LauncherPreferences.PREF_SCALE_FACTOR;
             android.util.DisplayMetrics screen = getResources().getDisplayMetrics();
             frameRateTarget = new FrameRateTarget(Math.min(screen.widthPixels, screen.heightPixels),

@@ -17,7 +17,8 @@ public enum ShaderPack {
             "izsIPI7a/versions/lmC9ppNR/MakeUp-UltraFast-9.6b.zip",
             "a44b5d1fc74d62aae61b91c76ee84d2213547586b79119ab84926b78e30cafd0"
                     + "1ed7ded3451f478fd1634f2e7026e839b828a4eb197ccf4408f599d23dc2dce4"),
-    MAKEUP_90("MakeUp · 90 FPS", MAKEUP),
+    MAKEUP_90("MakeUp · 90 FPS", MAKEUP, "90FPS"),
+    MAKEUP_NATURAL_90("MakeUp · Natural 90", MAKEUP, "Natural90"),
     BSL("BSL", "10.1.10",
             "Q1vvjJYV/versions/7va59jcf/BSL_v10.1.10.zip",
             "006d309d1283ba95da1f8b6f85f882c8558e33c44f32b625b4e68a0002179b76"
@@ -38,14 +39,17 @@ public enum ShaderPack {
         filename = "Amethyst-" + path.substring(path.lastIndexOf('/') + 1);
     }
 
-    // Iris stores options beside each ZIP. Give the fast preset its own name
-    // so it never overwrites a user's regular MakeUp settings.
-    ShaderPack(String label, ShaderPack original) {
+    // Each preset needs its own filename because Iris stores options beside the ZIP.
+    ShaderPack(String label, ShaderPack original, String variant) {
         this.label = label;
         version = original.version;
         url = original.url;
         sha512 = original.sha512;
-        filename = "Amethyst-90FPS-" + original.filename.substring("Amethyst-".length());
+        filename = "Amethyst-" + variant + "-" + original.filename.substring("Amethyst-".length());
+    }
+
+    public boolean targets90Fps() {
+        return this == MAKEUP_90 || this == MAKEUP_NATURAL_90;
     }
 
     public static ShaderPack selected(MinecraftProfile profile) {
@@ -100,8 +104,9 @@ public enum ShaderPack {
             verify(target);
             return;
         }
-        if (this == MAKEUP || this == MAKEUP_90) {
-            File cached = (this == MAKEUP ? MAKEUP_90 : MAKEUP).file(profile);
+        for (ShaderPack other : values()) {
+            if (this == other || !sha512.equals(other.sha512)) continue;
+            File cached = other.file(profile);
             if (HandheldPack.matchesSha512(cached, sha512)) {
                 copyVerified(cached, target);
                 return;
@@ -126,19 +131,36 @@ public enum ShaderPack {
         }
     }
 
-    // Start from MakeUp 9.6b's Shadowless Low, retaining its water and color treatment.
-    // Only seed missing settings. In-game changes to this preset survive relaunches.
-    private void seedFastOptions(File zip) throws IOException {
+    // Only seed missing settings. In-game changes to each preset survive relaunches.
+    private void seedMakeUpOptions(File zip) throws IOException {
         File options = new File(zip.getParentFile(), filename + ".txt");
         if (options.isFile()) return;
-        Properties fast = new Properties();
-        for (String option : new String[]{"SHADOW_CASTING", "COLORED_SHADOW", "CLOUD_REFLECTION",
-                "BLOOM", "MATERIAL_GLOSS", "DOF", "MOTION_BLUR"}) fast.setProperty(option, "false");
-        for (String option : new String[]{"AO", "AA_TYPE", "V_CLOUDS", "VOL_LIGHT",
-                "SHADOW_DISTANCE_SLIDER"}) fast.setProperty(option, "0");
-        fast.setProperty("REFLECTION_SLIDER", "1");
-        fast.setProperty("SHADOW_QTY_SLIDER", "1");
-        store(options, fast);
+        boolean natural = this == MAKEUP_NATURAL_90;
+        Properties preset = new Properties();
+        for (String key : new String[]{"COLORED_SHADOW", "CLOUD_REFLECTION", "BLOOM",
+                "MATERIAL_GLOSS", "DOF", "MOTION_BLUR"}) preset.setProperty(key, "false");
+        preset.setProperty("AO", "0");
+        preset.setProperty("VOL_LIGHT", "0");
+        preset.setProperty("REFLECTION_SLIDER", "1");
+        preset.setProperty("SHADOW_DISTANCE_SLIDER", "0");
+        preset.setProperty("SHADOW_CASTING", Boolean.toString(natural));
+        preset.setProperty("SHADOW_QTY_SLIDER", natural ? "2" : "1");
+        preset.setProperty("AA_TYPE", natural ? "2" : "0");
+        preset.setProperty("V_CLOUDS", natural ? "1" : "0");
+        if (natural) {
+            // A 600px map, single hardware-filtered lookup and seven sky-only steps.
+            preset.setProperty("SHADOW_TYPE", "0");
+            preset.setProperty("CLOUD_VOL_STYLE", "0");
+            preset.setProperty("CLOUD_STEPS_AVG", "7");
+            // In MakeUp 9.6b daylight skylight also feeds the ambient term under leaves.
+            // Raise that contribution without increasing direct sunlight or cave brightness.
+            preset.setProperty("COLOR_SCHEME", "99");
+            preset.setProperty("ZENITH_DAY_COLOR_R", "0.19");
+            preset.setProperty("ZENITH_DAY_COLOR_G", "0.31");
+            preset.setProperty("ZENITH_DAY_COLOR_B", "0.45");
+            preset.setProperty("OMNI_TINT_CUSTOM", "0.36");
+        }
+        store(options, preset);
     }
 
     public boolean supports(String game) {
@@ -153,7 +175,7 @@ public enum ShaderPack {
     synchronized void activate(MinecraftProfile profile) throws IOException {
         File zip = file(profile);
         verify(zip);
-        if (this == MAKEUP_90) seedFastOptions(zip);
+        if (targets90Fps()) seedMakeUpOptions(zip);
         File config = new File(Tools.getGameDirPath(profile), "config/iris.properties");
         FileUtils.ensureParentDirectory(config);
         Properties props = new Properties();
