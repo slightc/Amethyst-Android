@@ -19,6 +19,7 @@ public enum ShaderPack {
                     + "1ed7ded3451f478fd1634f2e7026e839b828a4eb197ccf4408f599d23dc2dce4"),
     MAKEUP_90("MakeUp · 90 FPS", MAKEUP, "90FPS"),
     MAKEUP_NATURAL_90("MakeUp · Natural 90", MAKEUP, "Natural90"),
+    MAKEUP_VILLAGE_90("MakeUp · Village 90", MAKEUP, "Village90"),
     BSL("BSL", "10.1.10",
             "Q1vvjJYV/versions/7va59jcf/BSL_v10.1.10.zip",
             "006d309d1283ba95da1f8b6f85f882c8558e33c44f32b625b4e68a0002179b76"
@@ -49,7 +50,7 @@ public enum ShaderPack {
     }
 
     public boolean targets90Fps() {
-        return this == MAKEUP_90 || this == MAKEUP_NATURAL_90;
+        return this == MAKEUP_90 || this == MAKEUP_NATURAL_90 || this == MAKEUP_VILLAGE_90;
     }
 
     public static ShaderPack selected(MinecraftProfile profile) {
@@ -87,6 +88,10 @@ public enum ShaderPack {
     }
 
     private void verify(File target) throws IOException {
+        if (this == MAKEUP_VILLAGE_90) {
+            VillageShadows.verify(target);
+            return;
+        }
         if (!HandheldPack.matchesSha512(target, sha512))
             throw new IOException("SHA-512 mismatch: " + filename);
         try (ZipFile zip = new ZipFile(target)) {
@@ -105,14 +110,26 @@ public enum ShaderPack {
             return;
         }
         for (ShaderPack other : values()) {
-            if (this == other || !sha512.equals(other.sha512)) continue;
+            if (this == other || other == MAKEUP_VILLAGE_90 || !sha512.equals(other.sha512)) continue;
             File cached = other.file(profile);
             if (HandheldPack.matchesSha512(cached, sha512)) {
-                copyVerified(cached, target);
+                if (this == MAKEUP_VILLAGE_90) VillageShadows.install(cached, target);
+                else copyVerified(cached, target);
                 return;
             }
         }
-        HandheldPack.download(url, target, this::verify);
+        if (this != MAKEUP_VILLAGE_90) {
+            HandheldPack.download(url, target, this::verify);
+            return;
+        }
+        FileUtils.ensureParentDirectory(target);
+        File source = File.createTempFile("makeup-source-", ".part", target.getParentFile());
+        try {
+            HandheldPack.download(url, source, MAKEUP::verify);
+            VillageShadows.install(source, target);
+        } finally {
+            source.delete();
+        }
     }
 
     private void copyVerified(File source, File target) throws IOException {
@@ -135,7 +152,7 @@ public enum ShaderPack {
     private void seedMakeUpOptions(File zip) throws IOException {
         File options = new File(zip.getParentFile(), filename + ".txt");
         if (options.isFile()) return;
-        boolean natural = this == MAKEUP_NATURAL_90;
+        boolean natural = this == MAKEUP_NATURAL_90 || this == MAKEUP_VILLAGE_90;
         Properties preset = new Properties();
         for (String key : new String[]{"COLORED_SHADOW", "CLOUD_REFLECTION", "BLOOM",
                 "MATERIAL_GLOSS", "DOF", "MOTION_BLUR"}) preset.setProperty(key, "false");

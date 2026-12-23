@@ -110,6 +110,8 @@ final class ShaderControls {
     }
 
     private String nameOf(ShaderPack option) {
+        if (option == ShaderPack.MAKEUP_VILLAGE_90)
+            return t(option.label, "MakeUp · 村庄 90", "MakeUp · 村莊 90");
         return option == ShaderPack.MAKEUP_NATURAL_90
                 ? t(option.label, "MakeUp · 自然 90", "MakeUp · 自然 90") : option.label;
     }
@@ -130,6 +132,12 @@ final class ShaderControls {
         } else if (enabled) {
             String status = pack.downloaded(profile)
                     ? t("Downloaded", "已下载", "已下載") : t("Download on save", "保存时下载", "儲存時下載");
+            if (pack == ShaderPack.MAKEUP_VILLAGE_90) {
+                note.setText(t("Natural 90 with shorter shadows (40 blocks for terrain, 16 for entities). Block entity shadows are off. View distance is unchanged.",
+                        "沿用自然 90 的光照和云层。地形投影约 40 格，实体投影约 16 格，关闭箱子等方块实体的投影。视距不变。",
+                        "沿用自然 90 的光照和雲層。地形投影約 40 格，實體投影約 16 格，關閉箱子等方塊實體的投影。視距不變。"));
+                return;
+            }
             if (pack == ShaderPack.MAKEUP_NATURAL_90) {
                 note.setText(t("Targets 90 FPS with nearby shadows, brighter daylight in shade, natural clouds and TAA. Resolution adapts during play.",
                         "近景动态阴影、自然体积云和 TAA，提亮白天的树荫。目标 90 FPS，持续掉帧时自动降低分辨率。",
