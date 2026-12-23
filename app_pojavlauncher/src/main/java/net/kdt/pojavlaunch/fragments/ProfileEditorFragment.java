@@ -312,6 +312,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
                 case LITHIUM: purpose = localized("Game logic", "游戏逻辑", "遊戲邏輯"); break;
                 case FERRITE_CORE: purpose = localized("Memory usage", "降低内存占用", "降低記憶體佔用"); break;
                 case IMMEDIATELY_FAST: purpose = localized("HUD and entities", "界面与实体渲染", "介面與實體渲染"); break;
+                case ENTITY_CULLING: purpose = localized("Skip occluded entities", "跳过被遮挡的实体", "略過被遮擋的實體"); break;
                 default: throw new AssertionError(mod);
             }
             toggle.setText(mod.label + " · " + purpose);

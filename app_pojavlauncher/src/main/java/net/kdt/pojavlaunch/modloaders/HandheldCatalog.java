@@ -30,10 +30,11 @@ import java.util.concurrent.TimeUnit;
 public final class HandheldCatalog {
     static final String API = "fabric-api", YACL = "yet_another_config_lib_v3",
             IRIS = "iris", SODIUM = "sodium", CONTROL = "controlify", MENU = "modmenu";
-    static final String[] ORDER = {API, YACL, SODIUM, CONTROL, MENU, "lithium", "ferritecore", "immediatelyfast", IRIS};
-    private static final String[] PROJECTS = {"P7dR8mSH", "1eAoo2KR", "AANobbMI", "DOUdJVEm", "mOgUt4GM", "gvQqBUqZ", "uXXizFIs", "5ZwdcRci", "YL57xq9U"};
-    private static final String[] SLUGS = {"fabric-api", "yacl", "sodium", "controlify", "mOgUt4GM", "lithium", "ferrite-core", "immediatelyfast", IRIS};
-    private static final String[] LABELS = {"Fabric API", "YACL", "Sodium", "Controlify", "Mod Menu", "Lithium", "FerriteCore", "ImmediatelyFast", "Iris"};
+    // Append new projects to keep the bit positions in existing cache filenames stable.
+    static final String[] ORDER = {API, YACL, SODIUM, CONTROL, MENU, "lithium", "ferritecore", "immediatelyfast", IRIS, "entityculling"};
+    private static final String[] PROJECTS = {"P7dR8mSH", "1eAoo2KR", "AANobbMI", "DOUdJVEm", "mOgUt4GM", "gvQqBUqZ", "uXXizFIs", "5ZwdcRci", "YL57xq9U", "NNAgCjsB"};
+    private static final String[] SLUGS = {"fabric-api", "yacl", "sodium", "controlify", "mOgUt4GM", "lithium", "ferrite-core", "immediatelyfast", IRIS, "entityculling"};
+    private static final String[] LABELS = {"Fabric API", "YACL", "Sodium", "Controlify", "Mod Menu", "Lithium", "FerriteCore", "ImmediatelyFast", "Iris", "Entity Culling"};
     private static final String META = "https://meta.fabricmc.net/v2/versions/";
     private static final String MODRINTH = "https://api.modrinth.com/v2/project/";
     static final String CDN = "https://cdn.modrinth.com/data/";

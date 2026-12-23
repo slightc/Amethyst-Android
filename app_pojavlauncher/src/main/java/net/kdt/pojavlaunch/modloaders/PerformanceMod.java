@@ -7,7 +7,8 @@ public enum PerformanceMod {
     SODIUM("sodium", "Sodium"),
     LITHIUM("lithium", "Lithium"),
     FERRITE_CORE("ferritecore", "FerriteCore"),
-    IMMEDIATELY_FAST("immediatelyfast", "ImmediatelyFast");
+    IMMEDIATELY_FAST("immediatelyfast", "ImmediatelyFast"),
+    ENTITY_CULLING("entityculling", "Entity Culling");
 
     public final String id, label;
 

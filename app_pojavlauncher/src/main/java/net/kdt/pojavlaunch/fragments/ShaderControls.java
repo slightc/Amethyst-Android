@@ -133,21 +133,21 @@ final class ShaderControls {
             String status = pack.downloaded(profile)
                     ? t("Downloaded", "已下载", "已下載") : t("Download on save", "保存时下载", "儲存時下載");
             if (pack == ShaderPack.MAKEUP_VILLAGE_90) {
-                note.setText(t("Natural 90 with shorter shadows (40 blocks for terrain, 16 for entities). Block entity shadows are off. View distance is unchanged.",
-                        "沿用自然 90 的光照和云层。地形投影约 40 格，实体投影约 16 格，关闭箱子等方块实体的投影。视距不变。",
-                        "沿用自然 90 的光照和雲層。地形投影約 40 格，實體投影約 16 格，關閉箱子等方塊實體的投影。視距不變。"));
+                note.setText(t("Natural 90 with shorter shadows (40 blocks for terrain, 16 for entities). Block entity shadows are off. Keeps your view distance and resolution.",
+                        "沿用自然 90 的光照和云层。地形投影约 40 格，实体投影约 16 格，关闭箱子等方块实体的投影。保持设定的视距和分辨率。",
+                        "沿用自然 90 的光照和雲層。地形投影約 40 格，實體投影約 16 格，關閉箱子等方塊實體的投影。保留設定的視距和解析度。"));
                 return;
             }
             if (pack == ShaderPack.MAKEUP_NATURAL_90) {
-                note.setText(t("Targets 90 FPS with nearby shadows, brighter daylight in shade, natural clouds and TAA. Resolution adapts during play.",
-                        "近景动态阴影、自然体积云和 TAA，提亮白天的树荫。目标 90 FPS，持续掉帧时自动降低分辨率。",
-                        "近景動態陰影、自然體積雲和 TAA，提亮白天的樹蔭。目標 90 FPS，持續掉幀時自動降低解析度。"));
+                note.setText(t("Targets 90 FPS with nearby shadows, brighter daylight in shade, natural clouds and TAA. Keeps your selected resolution.",
+                        "近景动态阴影、自然体积云和 TAA，提亮白天的树荫。保持你设置的分辨率。",
+                        "近景動態陰影、自然體積雲和 TAA，提亮白天的樹蔭。保留你設定的解析度。"));
                 return;
             }
             if (pack == ShaderPack.MAKEUP_90) {
-                note.setText(t("Targets 90 FPS without shadows. Resolution starts at up to 720p and may drop during play. Adjust it manually to override for this session.",
-                        "目标 90 FPS，关闭动态阴影。渲染短边最高约 720 像素，持续掉帧时自动降低。游戏内可手动接管本次分辨率。",
-                        "目標 90 FPS，關閉動態陰影。渲染短邊最高約 720 像素，持續掉幀時自動降低。遊戲內可手動接管本次解析度。"));
+                note.setText(t("Disables dynamic shadows and keeps your selected resolution.",
+                        "关闭动态阴影，保持你设置的分辨率。",
+                        "關閉動態陰影，保留你設定的解析度。"));
                 return;
             }
             note.setText(status + t(" · Iris selects a compatible Sodium build.",

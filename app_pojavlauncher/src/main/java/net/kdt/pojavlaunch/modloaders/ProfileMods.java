@@ -88,6 +88,7 @@ public final class ProfileMods {
                 && Objects.equals(original.gameDir, draft.gameDir);
         boolean hadController = same && controllerEnabled(original);
         boolean install = controller && !hadController;
+        if (!same || !selected.contains(PerformanceMod.ENTITY_CULLING)) draft.performanceJars.remove(API);
         if (!same) {
             draft.irisJar = null;
             draft.shaderSodiumJar = null;
@@ -123,11 +124,15 @@ public final class ProfileMods {
         String game = fabric.matches() ? fabric.group(2) : version;
         if (!game.matches(GAME)) throw new IOException("Select a Minecraft release or Fabric version");
         Set<String> requested = new LinkedHashSet<>();
+        boolean culling = selected.contains(PerformanceMod.ENTITY_CULLING);
+        if (culling) requested.add(API);
         if (controller) requested.addAll(Arrays.asList(API, YACL, CONTROL, MENU));
         for (PerformanceMod mod : selected) requested.add(mod.id);
         Map<String, FabricRequirements> installed = FABRIC.matcher(original).matches()
                 ? present(new File(Tools.getGameDirPath(draft), "mods"), requested)
                 : new LinkedHashMap<>();
+        // A local Fabric API takes precedence over previously managed copies.
+        if (installed.containsKey(API)) draft.performanceJars.remove(API);
         if (draft.shaderSupport) {
             // Use a private pair even for a Fabric instance with its own Sodium jar.
             installed.remove(SODIUM);
@@ -137,8 +142,17 @@ public final class ProfileMods {
         List<String> files = new ArrayList<>();
         if (controller && draft.controllerJars != null && !installed.containsKey(CONTROL)) {
             for (String name : draft.controllerJars) {
+                boolean hadApi = installed.containsKey(API);
                 if (reuse(installed, name, "Controlify")) files.add(name);
+                if (culling && !hadApi && installed.containsKey(API)) draft.performanceJars.put(API, name);
             }
+        }
+        // Entity Culling and Controlify share Fabric API. Keep its pin when either is switched off.
+        String api = draft.performanceJars.get(API);
+        if (culling && !installed.containsKey(API) && cached(api)) {
+            reuse(installed, api, "Fabric API");
+            if (!installed.containsKey(API)) throw new IOException("Invalid Fabric API artifact");
+            if (controller) files.add(api);
         }
         for (PerformanceMod mod : selected) {
             if (draft.shaderSupport && mod == PerformanceMod.SODIUM) continue;
@@ -152,6 +166,7 @@ public final class ProfileMods {
         }
 
         Set<String> missing = new LinkedHashSet<>();
+        if (culling && !installed.containsKey(API)) missing.add(API);
         if (controller && !installed.containsKey(CONTROL)) missing.addAll(Arrays.asList(API, YACL, CONTROL, MENU));
         if (draft.shaderSupport) {
             if (fabric.matches() && cached(draft.irisJar) && cached(draft.shaderSodiumJar)) {
@@ -177,6 +192,7 @@ public final class ProfileMods {
                 Release release = entry.getKey();
                 String file = entry.getValue().getName();
                 PerformanceMod mod = PerformanceMod.find(release.id);
+                if (culling && API.equals(release.id)) draft.performanceJars.put(API, file);
                 if (IRIS.equals(release.id)) draft.irisJar = file;
                 else if (draft.shaderSupport && mod == PerformanceMod.SODIUM) draft.shaderSodiumJar = file;
                 else if (mod != null) mod.save(draft, true, file);
@@ -270,6 +286,11 @@ public final class ProfileMods {
                 if (Controlify26.applies(fabric.group(2))) jar = Controlify26.forLaunch(jar);
                 paths.add(ControlifyMerchantFix.forLaunch(fabric.group(2), jar).getAbsolutePath());
             }
+        }
+        String api = profile.performanceJars == null ? null : profile.performanceJars.get(API);
+        if (api != null && Boolean.TRUE.equals(PerformanceMod.ENTITY_CULLING.setting(profile))) {
+            String path = artifactPath(api, "Fabric API");
+            if (!paths.contains(path)) paths.add(path);
         }
         for (PerformanceMod mod : PerformanceMod.values()) {
             if (profile.shaderSupport && mod == PerformanceMod.SODIUM) continue;

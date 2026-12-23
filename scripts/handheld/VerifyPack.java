@@ -68,16 +68,17 @@ public class VerifyPack {
         }
         String performance = System.getProperty("performanceMods");
         if (performance != null) {
-            var supported = Set.of("sodium", "lithium", "ferritecore", "immediatelyfast");
+            var supported = Set.of("sodium", "lithium", "ferritecore", "immediatelyfast", "entityculling");
             var expected = performance.isEmpty() ? Set.<String>of() : Set.of(performance.split(","));
             if (!supported.containsAll(expected)) throw new IllegalArgumentException(performance);
             excluded.addAll(supported);
             excluded.removeAll(expected);
             required.addAll(expected);
+            if (expected.contains("entityculling")) excluded.remove("fabric-api");
         }
         required.removeAll(excluded);
         var versions = new HashMap<String, String>();
-        for (String id : List.of("controlify", "iris", "sodium")) {
+        for (String id : List.of("controlify", "iris", "sodium", "entityculling")) {
             String expected = System.getProperty(id + "Version");
             if (expected != null) {
                 versions.put(id, expected);

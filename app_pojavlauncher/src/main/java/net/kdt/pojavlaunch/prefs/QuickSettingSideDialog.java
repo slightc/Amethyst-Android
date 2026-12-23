@@ -202,7 +202,7 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
         setSeekTextPercent(mResolutionText, mResolutionBar.getProgress());
         mResolutionBar.setOnSeekBarChangeListener((SimpleSeekBarListener) (seekBar, progress, fromUser) -> {
             PREF_SCALE_FACTOR = progress/100f;
-            if (!sessionResolution()) mEditor.putInt("resolutionRatio", progress);
+            mEditor.putInt("resolutionRatio", progress);
             setSeekTextPercent(mResolutionText, progress);
             onResolutionChanged();
         });
@@ -272,8 +272,6 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
     private void setupCancelButton() {
         setStartButtonListener(android.R.string.cancel, v -> cancel());
         setEndButtonListener(android.R.string.ok, v -> {
-            if (sessionResolution() && Math.round(mOriginalResolution * 100) != mResolutionBar.getProgress())
-                acceptSessionResolution(mResolutionBar.getProgress());
             mEditor.apply();
             disappear(true);
         });
@@ -305,10 +303,6 @@ public abstract class QuickSettingSideDialog extends com.kdt.SideDialogView {
 
     /** Called when the resolution is changed. Use {@link LauncherPreferences#PREF_SCALE_FACTOR} */
     public abstract void onResolutionChanged();
-
-    protected boolean sessionResolution() { return false; }
-
-    protected void acceptSessionResolution(int percent) {}
 
     /** Called when the gyro state is changed.
      * Use {@link LauncherPreferences#PREF_ENABLE_GYRO}

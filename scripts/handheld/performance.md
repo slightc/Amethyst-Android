@@ -1,7 +1,7 @@
 # Performance mod profiles
 
-Under Performance mods, select any combination of Sodium, Lithium, FerriteCore
-and ImmediatelyFast. Save to resolve Fabric builds for the selected Minecraft
+Under Performance mods, select any combination of Sodium, Lithium, FerriteCore,
+ImmediatelyFast and Entity Culling. Save to resolve Fabric builds for the selected Minecraft
 release. Each profile has its own selections. The existing Sodium preference and
 pinned filename remain valid. Fresh profiles do not opt into additional mods.
 The existing handheld preset still requests Sodium and Controlify.
@@ -13,10 +13,20 @@ also lists 1.20.1. Saving validates the project and download URL, SHA-512,
 Fabric mod ID and direct version constraints. Fabric performs the final
 dependency resolution at launch.
 
+Entity Culling is opt-in. It skips rendering occluded entities and block
+entities. It shares Fabric API with Controlify, including when one of the
+two switches is turned off. A local Fabric API takes precedence.
+
+The MakeUp 90 presets respect the launcher resolution. They apply no
+startup cap or automatic resizing. The quick settings slider previews
+a manual change. Confirm to save or cancel to restore the previous value.
+Compare the same view in a loaded village at the same scale, with only
+Entity Culling toggled. Check entities as they emerge from behind walls.
+
 ## Validation
 
-With Fabric Loader 0.20.1, exercise each subset of the four switches on
-1.19.2, 1.20.1 and 1.21.1. Save, reload the serialized profile, and compare
+With Fabric Loader 0.20.1, exercise each subset of the five switches on
+1.19.2, 1.20.1, 1.21.1 and 26.1.2. Save, reload the serialized profile, and compare
 the selected IDs to the resolved mods. Disabling all managed mods should
 restore the base version. Existing Fabric profiles should retain their
 original loader when all switches are off. Check the same operations with
