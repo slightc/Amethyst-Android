@@ -25,3 +25,6 @@
  -keep class net.kdt.pojavlaunch.prefs.screens** {*;}
 
 
+
+# Terracotta registers JNI callbacks by name.
+-keep class net.burningtnt.terracotta.TerracottaAndroidAPI { *; }

@@ -315,7 +315,6 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
                 case ENTITY_CULLING: purpose = localized("Skip occluded entities", "跳过被遮挡的实体", "略過被遮擋的實體"); break;
                 case C2ME: purpose = localized("Parallel chunk generation and loading", "多线程区块生成与加载", "多執行緒區塊生成與載入"); break;
                 case SCALABLE_LUX: purpose = localized("Chunk lighting updates", "区块光照更新优化", "區塊光照更新最佳化"); break;
-                case CHUNK_MONITOR: purpose = localized("Chunk performance monitor", "区块性能监控", "區塊效能監控"); break;
                 default: throw new AssertionError(mod);
             }
             toggle.setText(mod.label + " · " + purpose);

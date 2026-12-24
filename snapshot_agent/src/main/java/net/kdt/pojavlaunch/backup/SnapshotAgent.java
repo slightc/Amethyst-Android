@@ -18,17 +18,6 @@ public final class SnapshotAgent {
             URL location = ((JarURLConnection) entry.openConnection()).getJarFileURL();
             URL classes = new URL("jar:" + location.toExternalForm() + "!/private/");
             URLClassLoader isolated = new URLClassLoader(new URL[]{classes}, null);
-            String monitor = System.getProperty("amethyst.chunks.path");
-            if (monitor != null) {
-                try {
-                    ChunkMetrics.start(monitor);
-                    instrumentation.addTransformer((ClassFileTransformer) isolated
-                            .loadClass("net.kdt.pojavlaunch.backup.ChunkTransformer").getDeclaredConstructor().newInstance());
-                } catch (Exception | LinkageError e) {
-                    System.err.println("[Amethyst] Chunk monitor unavailable: " + e);
-                }
-            }
-            if (game == null || game.isEmpty()) return;
             ClassFileTransformer transformer = (ClassFileTransformer) isolated
                     .loadClass("net.kdt.pojavlaunch.backup.SnapshotTransformer").getDeclaredConstructor().newInstance();
             System.setProperty("amethyst.snapshot.game", game);

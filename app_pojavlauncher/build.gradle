@@ -277,3 +277,15 @@ tasks.configureEach { task ->
         task.dependsOn(controlifySdlLink)
     }
 }
+
+// Pin the same Android Terracotta core used by FCL. Only ARM64 is enabled.
+def roomOutput = layout.buildDirectory.dir("generated/terracotta/jniLibs")
+def prepareRoomCore = tasks.register('prepareRoomCore', Exec) {
+    def prepare = rootProject.file('scripts/terracotta/prepare.py')
+    def lib = roomOutput.get().file('arm64-v8a/libterracotta.so').asFile
+    inputs.file(prepare)
+    outputs.file(lib)
+    commandLine 'python3', prepare.absolutePath, lib.absolutePath
+}
+android.sourceSets.main.jniLibs.srcDir(roomOutput)
+tasks.named('preBuild').configure { dependsOn prepareRoomCore }
