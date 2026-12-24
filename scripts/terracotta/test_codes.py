@@ -40,6 +40,8 @@ with tempfile.TemporaryDirectory() as folder:
     vectors = d / 'vectors'
     vectors.write_bytes(subprocess.check_output([d/'codes']))
     assert len(vectors.read_text().splitlines()) == 4096
-    subprocess.run(['javac', '-d', d, src/'RoomCode.java', here/'RoomCodeTest.java'], check=True)
+    subprocess.run(['javac', '-d', d, src/'RoomCode.java', src/'RoomHistory.java',
+                    here/'RoomCodeTest.java', here/'RoomHistoryTest.java'], check=True)
     subprocess.run(['java', '-cp', d, 'net.kdt.pojavlaunch.multiplayer.RoomCodeTest', vectors], check=True)
+    subprocess.run(['java', '-cp', d, 'net.kdt.pojavlaunch.multiplayer.RoomHistoryTest'], check=True)
     print('4096 Scaffolding network identities matched in both directions')

@@ -7,7 +7,11 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.os.*;
+import android.text.InputFilter;
 import android.text.InputType;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.widget.*;
 
 import net.burningtnt.terracotta.TerracottaAndroidAPI;
@@ -18,7 +22,10 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.text.SimpleDateFormat;
 import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -72,12 +79,141 @@ public final class QuickRoom {
     private void open() {
         dismiss();
         if (active) { progress(); return; }
-        dialog = new AlertDialog.Builder(activity).setTitle("快速联机")
-                .setMessage("陶瓦联机  ·  支持 FCL / HMCL 的 U/ 邀请码\n\n"
-                        + "P2P 直连，无需系统 VPN。请只向信任的朋友分享邀请码。")
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(8), dp(16), dp(8));
+        TextView intro = new TextView(activity);
+        intro.setText("支持 FCL / HMCL 的 U/ 邀请码，无需系统 VPN。\n请只向信任的朋友分享邀请码。");
+        intro.setTextSize(14);
+        content.addView(intro);
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(content);
+        AlertDialog box = new AlertDialog.Builder(activity).setTitle("快速联机")
+                .setView(scroll)
                 .setPositiveButton("创建房间", (d, which) -> request(null))
                 .setNeutralButton("加入房间", (d, which) -> invite(""))
                 .setNegativeButton("取消", null).show();
+        dialog = box;
+        history(store -> {
+            List<RoomHistory.Entry> rooms = store.list();
+            MAIN.post(() -> {
+                if (dialog != box || !box.isShowing()) return;
+                showRooms(content, rooms);
+            });
+        });
+    }
+
+    private void showRooms(LinearLayout content, List<RoomHistory.Entry> rooms) {
+        TextView title = new TextView(activity);
+        title.setPadding(0, dp(14), 0, dp(4));
+        title.setText(rooms.isEmpty() ? "成功加入后，房间会自动保存在本机。"
+                : "最近连接  ·  点击房间重新加入");
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        content.addView(title);
+        SimpleDateFormat date = new SimpleDateFormat("MM-dd HH:mm", Locale.ROOT);
+        for (RoomHistory.Entry entry : rooms) {
+            addRoom(content, entry, date.format(new Date(entry.connectedAt)));
+        }
+    }
+
+    private void addRoom(LinearLayout content, RoomHistory.Entry entry, String time) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout detail = new LinearLayout(activity);
+        detail.setOrientation(LinearLayout.VERTICAL);
+        detail.setMinimumHeight(dp(56));
+        detail.setGravity(Gravity.CENTER_VERTICAL);
+        TypedValue bg = new TypedValue();
+        activity.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, bg, true);
+        detail.setBackgroundResource(bg.resourceId);
+        detail.setOnClickListener(v -> request(entry.code));
+        TextView label = new TextView(activity);
+        label.setText(entry.name);
+        label.setTextSize(16);
+        label.setSingleLine();
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        detail.addView(label);
+        TextView info = new TextView(activity);
+        info.setTextSize(12);
+        info.setText(entry.maskedCode() + "  ·  " + time);
+        detail.addView(info);
+        row.addView(detail, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        Button edit = new Button(activity, null, android.R.attr.borderlessButtonStyle);
+        edit.setText("管理");
+        edit.setContentDescription("管理房间 " + entry.name);
+        edit.setOnClickListener(v -> manage(entry));
+        row.addView(edit, dp(68), dp(48));
+        content.addView(row);
+    }
+
+    private interface HistoryAction { void run(RoomHistory store) throws IOException; }
+
+    private void history(HistoryAction action) {
+        WORK.execute(() -> {
+            try {
+                action.run(new RoomHistory(activity.getNoBackupFilesDir()));
+            } catch (IOException | RuntimeException e) {
+                MAIN.post(() -> {
+                    if (instance == this)
+                        Toast.makeText(activity, "无法读写本机房间记录，请检查存储空间", Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+    }
+
+    private void manage(RoomHistory.Entry entry) {
+        dismiss();
+        dialog = new AlertDialog.Builder(activity).setTitle(entry.name)
+                .setItems(new String[]{"重命名", "删除"}, (d, which) -> {
+                    if (which == 0) rename(entry);
+                    else confirmDelete(entry);
+                })
+                .setNegativeButton("取消", (d, which) -> open())
+                .setOnCancelListener(d -> open()).show();
+    }
+
+    private void rename(RoomHistory.Entry entry) {
+        dismiss();
+        EditText field = new EditText(activity);
+        field.setSingleLine();
+        field.setFilters(new InputFilter[]{
+                new InputFilter.LengthFilter(RoomHistory.NAME_LIMIT)});
+        field.setText(entry.name);
+        field.selectAll();
+        AlertDialog box = new AlertDialog.Builder(activity).setTitle("重命名房间")
+                .setPositiveButton("保存", null)
+                .setNegativeButton("取消", (d, which) -> open())
+                .setOnCancelListener(d -> open()).create();
+        box.setView(field, dp(20), dp(8), dp(20), 0);
+        dialog = box;
+        box.show();
+        box.getButton(-1).setOnClickListener(v -> {
+            String name = RoomHistory.cleanName(field.getText().toString());
+            if (name.isEmpty()) { field.setError("请输入房间名称"); return; }
+            history(store -> store.rename(entry.code, name));
+            open();
+        });
+    }
+
+    private void confirmDelete(RoomHistory.Entry entry) {
+        dismiss();
+        dialog = new AlertDialog.Builder(activity).setTitle("删除「" + entry.name + "」？")
+                .setMessage("仅删除本机保存的房间记录，不影响房主或存档。再次加入需要邀请码。")
+                .setPositiveButton("删除", (d, which) -> {
+                    history(store -> store.delete(entry.code));
+                    open();
+                })
+                .setNegativeButton("取消", (d, which) -> open())
+                .setOnCancelListener(d -> open()).show();
+    }
+
+    private static String hostName(JSONArray profiles) {
+        if (profiles != null) for (int i = 0; i < profiles.length(); i++) {
+            JSONObject profile = profiles.optJSONObject(i);
+            if (profile != null && "HOST".equals(profile.optString("kind")))
+                return profile.optString("name", "");
+        }
+        return "";
     }
 
     private void invite(String previous) {
@@ -196,7 +332,15 @@ public final class QuickRoom {
             case "guest-ok":
                 players = names(data.optJSONArray("profiles"));
                 if (!ready) {
+                    if (host != "host-ok".equals(state)) return;
                     ready = true;
+                    if (!host) {
+                        // The current generation and the Minecraft probe both passed in poll().
+                        String code = pendingCode;
+                        String owner = hostName(data.optJSONArray("profiles"));
+                        long now = System.currentTimeMillis();
+                        history(store -> store.connected(code, owner, now));
+                    }
                     room = data.optString("room");
                     message = (host ? "房间已创建" : "房间已连接") + "  ·  "
                             + String.format(Locale.ROOT, "%.1f 秒", seconds());
