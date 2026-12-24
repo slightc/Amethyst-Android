@@ -1,0 +1,9 @@
+Terracotta | 陶瓦联机 by burningtnt and contributors, AGPL-3.0-or-later.
+https://github.com/burningtnt/Terracotta/tree/050b5512f7789008042284dac95277fa2c132c14
+EasyTier by EasyTier contributors
+https://github.com/burningtnt/EasyTier
+ARM64 build from FCL-Team/FoldCraftLauncher at c3080bb0f4df0207ef95754a6e850d160759d513.
+Modified 2026-12-24 for Amethyst (initial probes, retry intervals and Android integration).
+Modified source, build instructions and corresponding changes:
+https://github.com/slightc/Amethyst-Android/tree/feature/terracotta-quick-play/scripts/terracotta
+See Terracotta-AGPL-3.0.txt for the license.

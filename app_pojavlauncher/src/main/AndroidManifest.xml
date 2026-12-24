@@ -134,6 +134,15 @@
 
         <service android:name=".services.ProgressService"
             android:foregroundServiceType="dataSync"/>
+        <service android:name=".multiplayer.RoomVpnService"
+            android:process=":game" android:permission="android.permission.BIND_VPN_SERVICE"
+            android:exported="false" android:foregroundServiceType="specialUse">
+            <intent-filter>
+                <action android:name="android.net.VpnService"/>
+            </intent-filter>
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Terracotta multiplayer room"/>
+        </service>
         <service android:name=".services.GameService" android:process=":game"
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"

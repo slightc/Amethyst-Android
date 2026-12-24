@@ -1,0 +1,38 @@
+--- a/src/easytier/linkage_impl.rs
++++ b/src/easytier/linkage_impl.rs
+@@ -156,7 +156,6 @@
+     };
+ 
+     let service = 'service: {
+-        thread::sleep(Duration::from_millis(1500));
+ 
+         for _ in 0..20 {
+             if let Some(service) = instance.get_api_service() {
+--- a/src/controller/rooms/scaffolding/room.rs
++++ b/src/controller/rooms/scaffolding/room.rs
+@@ -230,8 +230,10 @@
+     };
+ 
+     let (scaffolding_port, host_ip) = 'local_port: {
+-        for _ in 0..5 {
+-            thread::sleep(Duration::from_secs(3));
++        for attempt in 0..11 {
++            if attempt > 0 {
++                thread::sleep(Duration::from_millis(1500));
++            }
+ 
+             let Some(state) = capture.try_capture() else {
+                 return;
+@@ -308,8 +310,10 @@
+     }
+ 
+     let mut session = 'session: {
+-        for _ in 0..60 {
+-            thread::sleep(Duration::from_secs(4));
++        for attempt in 0..161 {
++            if attempt > 0 {
++                thread::sleep(Duration::from_millis(1500));
++            }
+ 
+             const FINGERPRINT: [u8; 16] = [0x41, 0x57, 0x48, 0x44, 0x86, 0x37, 0x40, 0x59, 0x57, 0x44, 0x92, 0x43, 0x96, 0x99, 0x85, 0x01];
+             if let Ok(mut session) = ClientSession::open(IpAddr::V4(Ipv4Addr::LOCALHOST), scaffolding_port)
