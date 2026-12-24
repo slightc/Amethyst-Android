@@ -1,13 +1,207 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -38,9 +38,9 @@
+ use crate::controller::{Room, RoomKind};
+ use crate::once_cell::OnceCell;
+ use chrono::{FixedOffset, TimeZone, Utc};
+-use jni::signature::{Primitive, ReturnType};
++use jni::signature::ReturnType;
+ use jni::sys::JNI_VERSION_1_6;
+-use jni::{objects::{JClass, JString}, sys::{jboolean, jint, jlong, jshort, jsize, jvalue, JNI_FALSE, JNI_TRUE}, JNIEnv, JavaVM, NativeMethod};
++use jni::{objects::{JClass, JString}, sys::{jboolean, jint, jlong, jsize, jvalue, JNI_FALSE, JNI_TRUE}, JNIEnv, JavaVM, NativeMethod};
+ use libc::{c_char, c_int};
+ use std::ffi::c_void;
+ use std::fs::File;
+@@ -48,7 +48,6 @@
+ use std::os::fd::FromRawFd;
+ use std::path::PathBuf;
+ use std::sync::MutexGuard;
+-use std::time::Duration;
+ use std::{
+     env, ffi::CString, net::{IpAddr, Ipv4Addr, Ipv6Addr}, sync::{Arc, Mutex}, thread,
+ };
+@@ -96,7 +95,7 @@
+ 
+ static MACHINE_ID_FILE: OnceCell<std::path::PathBuf> = OnceCell::new();
+ static LOGGING_FD: Mutex<Option<std::fs::File>> = Mutex::new(None);
+-static VPN_SERVICE_CFG: Mutex<Option<crate::easytier::EasyTierTunRequest>> = Mutex::new(None);
++
+ 
+ // FIXME: Third-party crate 'jni-sys' leaves a dynamic link to JNI_GetCreatedJavaVMs which doesn't exist on Android.
+ //        A dummy JNI_GetCreatedJavaVMs is declared as a workaround to prevent fatal errors while linking.
+@@ -157,7 +156,7 @@
+     })
+ }
+ 
+-extern "system" fn jni_start<'l>(jenv: JNIEnv<'l>, clazz: JClass<'l>, dir: JString<'l>, logging_fd: jint) -> jint {
++extern "system" fn jni_start<'l>(jenv: JNIEnv<'l>, _clazz: JClass<'l>, dir: JString<'l>, logging_fd: jint) -> jint {
+     std::panic::set_backtrace_style(std::panic::BacktraceStyle::Full);
+     std::panic::update_hook(|prev, info| {
+         let data = Arc::new(Mutex::new(Vec::<u8>::new()));
+@@ -189,55 +188,8 @@
+         env!("CARGO_CFG_TARGET_ENV"),
+     );
+ 
+-    let jvm = jenv.get_java_vm().unwrap();
+-    let clazz = jenv.new_global_ref(clazz).unwrap();
+-
+     let dir: String = parse_jstring(&jenv, &dir).unwrap();
+     MACHINE_ID_FILE.set(PathBuf::from(dir).join("machine-id"));
+-
+-    thread::spawn(move || {
+-        let mut jenv = jvm.attach_current_thread_as_daemon().unwrap();
+-
+-        let on_vpn_service_sc = jenv.get_static_method_id(
+-            &clazz, "onVpnServiceStateChanged", "(BBBBSLjava/lang/String;)I",
+-        ).unwrap();
+-
+-        loop {
+-            thread::sleep(Duration::from_millis(1000));
+-
+-            let Some(cfg) = ({
+-                VPN_SERVICE_CFG.lock().unwrap().take()
+-            }) else {
+-                continue;
+-            };
+-
+-            logging!("Android", "Requesting VpnService: ip={}, cidrs: {:?}", cfg.address, cfg.cidrs);
+-            let [ip1, ip2, ip3, ip4] = cfg.address.octets().map(|i| i as i8);
+-            let cidrs = cfg.cidrs.join("\0");
+-            let cidrs2 = jenv.new_string(cidrs).unwrap();
+-
+-            let tun_fd = unsafe {
+-                let arguments = [
+-                    jvalue { b: ip1 }, jvalue { b: ip2 }, jvalue { b: ip3 }, jvalue { b: ip4 },
+-                    jvalue { s: cfg.network_length as jshort },
+-                    jvalue { l: cidrs2.into_raw() }
+-                ];
+-                jenv.call_static_method_unchecked(&clazz, on_vpn_service_sc, ReturnType::Primitive(Primitive::Int), &arguments)
+-            };
+-
+-            match tun_fd {
+-                Ok(tun_fd) => {
+-                    let tun_fd = tun_fd.i().unwrap();
+-                    logging!("Android", "VpnService initialized: tun_fd={}", tun_fd);
+-                    cfg.dest.write().unwrap().replace(tun_fd);
+-                }
+-                Err(jni::errors::Error::JavaException) => {
+-                    logging!("Android", "Cannot request VpnService: An JavaException is thrown on Java Level.");
+-                }
+-                Err(e) => Err(e).unwrap(),
+-            }
+-        }
+-    });
+ 
+     thread::spawn(|| {
+         lazy_static::initialize(&controller::SCAFFOLDING_PORT);
+@@ -348,11 +300,6 @@
+     try_jvm! { |jenv|
+         panic!("User triggered panic manually.");
+     }
+-}
+-
+-pub(crate) fn on_vpnservice_change(request: crate::easytier::EasyTierTunRequest) {
+-    let mut guard = VPN_SERVICE_CFG.lock().unwrap();
+-    *guard = Some(request);
+ }
+ 
+ fn parse_jstring<'l>(env: &JNIEnv<'l>, value: &JString<'l>) -> Option<String> {
+--- a/src/easytier/mod.rs
++++ b/src/easytier/mod.rs
+@@ -16,8 +16,6 @@
+     } else {
+         mod linkage_impl;
+         use linkage_impl as inner;
+-
+-        pub use inner::EasyTierTunRequest;
+     }
+ }
+ 
 --- a/src/easytier/linkage_impl.rs
 +++ b/src/easytier/linkage_impl.rs
-@@ -156,7 +156,6 @@
+@@ -10,18 +10,10 @@
+ use std::iter::once;
+ use std::net::Ipv4Addr;
+ use std::str::FromStr;
+-use std::sync::{Arc, RwLock};
+ use std::thread;
+ use std::time::Duration;
+ use tokio::runtime::Runtime;
+ use toml::{Table, Value};
+-
+-pub struct EasyTierTunRequest {
+-    pub address: Ipv4Addr,
+-    pub network_length: u8,
+-    pub cidrs: Vec<String>,
+-    pub dest: Arc<RwLock<Option<i32>>>,
+-}
+ 
+ pub struct EasyTier(Option<EasyTierHolder>);
+ 
+@@ -155,12 +147,10 @@
+         return EasyTier(None);
      };
  
-     let service = 'service: {
+-    let service = 'service: {
 -        thread::sleep(Duration::from_millis(1500));
- 
+-
++    'service: {
          for _ in 0..20 {
-             if let Some(service) = instance.get_api_service() {
+-            if let Some(service) = instance.get_api_service() {
+-                break 'service service;
++            if instance.get_api_service().is_some() {
++                break 'service;
+             }
+ 
+             thread::sleep(Duration::from_millis(500));
+@@ -171,47 +161,6 @@
+         }
+         return EasyTier(None);
+     };
+-    let tun_fd = instance.launcher.as_ref().unwrap().data.tun_fd.clone();
+-
+-    runtime.spawn(async move {
+-        let mut p_address = None;
+-        let mut p_proxy_cidrs = vec![];
+-
+-        loop {
+-            let address = service.get_peer_manage_service()
+-                .show_node_info(BaseController::default(), ShowNodeInfoRequest::default())
+-                .await.ok()
+-                .and_then(|my_info| my_info.node_info)
+-                .unwrap()
+-                .ipv4_addr
+-                .parse::<cidr::Ipv4Inet>().ok()
+-                .map(|address| { (address.address(), address.network_length()) });
+-
+-            let proxy_cidrs = service.get_peer_manage_service()
+-                .list_route(BaseController::default(), ListRouteRequest::default())
+-                .await.ok()
+-                .unwrap()
+-                .routes
+-                .into_iter()
+-                .flat_map(|route| route.proxy_cidrs).collect::<Vec<_>>();
+-
+-            if p_address != address || p_proxy_cidrs != proxy_cidrs {
+-                if let Some((address, network_length)) = address {
+-                    crate::on_vpnservice_change(EasyTierTunRequest {
+-                        address,
+-                        network_length,
+-                        cidrs: proxy_cidrs.clone(),
+-                        dest: tun_fd.clone(),
+-                    });
+-                }
+-            }
+-
+-            p_address = address;
+-            p_proxy_cidrs = proxy_cidrs;
+-            tokio::time::sleep(Duration::from_millis(100)).await;
+-        }
+-    });
+-
+     EasyTier(Some(EasyTierHolder { instance, runtime }))
+ }
+ 
 --- a/src/controller/rooms/scaffolding/room.rs
 +++ b/src/controller/rooms/scaffolding/room.rs
 @@ -230,8 +230,10 @@

@@ -1,4 +1,4 @@
-"""Deterministic ARM64 timing changes for FCL's Terracotta 050b551 build.
+"""Deterministic ARM64 no-TUN and timing changes for FCL's Terracotta 050b551 build.
 See quick-join.patch for the corresponding Rust source changes.
 """
 import hashlib
@@ -42,6 +42,22 @@ def prepare(data):
     # First probe at t=0. Keep 15 s / 240 s of retry delays respectively.
     retry(0x306ae4, 27, 11, bytes.fromhex('7f170071e009005460008052c6a60e94'))
     retry(0x306e74, 24, 161, bytes.fromhex('1ff30071c037005480008052e2a50e94'))
+    # The application already uses NoTun and explicit port forwards. Keep
+    # machine-id setup, the Scaffolding port worker and all room traffic intact.
+    def branch(pc, original, dest):
+        assert pc % 4 == dest % 4 == 0 and 0 < dest - pc < 1 << 27
+        word = 0x14000000 | ((dest - pc) // 4)
+        edit(pc, bytes.fromhex(original), word.to_bytes(4, 'little'))
+
+    # Skip obtaining JavaVM and the global class reference used only by the
+    # Android TUN worker. Resume at the original data directory parser.
+    branch(0x2fec44, 'cca20e94', 0x2fecb4)
+    # x24 is initialized immediately before this branch for both thread spawns.
+    # Run only the second one, which prepares the Scaffolding port.
+    branch(0x2fed20, 'b46738a9', 0x2fee9c)
+    # Use the existing "address unchanged" continuation. Do not enqueue any
+    # TUN requests or retain the room through an unconsumed descriptor handle.
+    branch(0x2f703c, '7b7243b8', 0x2f70cc)
     return lib
 
 if __name__ == '__main__':

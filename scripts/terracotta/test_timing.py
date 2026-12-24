@@ -7,7 +7,7 @@ from unicorn.arm64_const import UC_ARM64_REG_PC, UC_ARM64_REG_X0, UC_ARM64_REG_W
 from unicorn.arm64_const import UC_ARM64_REG_W24, UC_ARM64_REG_W27
 
 data = Path(sys.argv[1]).read_bytes()
-assert hashlib.sha256(data).hexdigest() == '48e7f13c5b1c02d8902628cab75cbd7aa69f20753c8930a9c0bea79bfe125497'
+assert hashlib.sha256(data).hexdigest() == 'a592c67db35b89df7798cea172dcf76e4578e1bd1bc7e3f189eca08813d97375'
 cpu = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
 cpu.mem_map(0x4000, 0x800000)
 cpu.mem_write(0x4000, data)
@@ -29,3 +29,10 @@ for pc, counter, limit, fail in [(0x306ae4, UC_ARM64_REG_W27, 11, 0x306c24),
     cpu.reg_write(counter, limit)
     assert step(pc, 2) == fail
 print('ARM64 initial probes, every retry and both exit branches passed')
+
+# Test the actual control flow at each of the three Android TUN call sites.
+assert step(0x2fec44, 1) == 0x2fecb4   # directory parsing, no JVM/global ref
+assert step(0x2fed1c, 2) == 0x2fee9c   # skip only the TUN thread
+assert cpu.reg_read(UC_ARM64_REG_W24) == 0x779000
+assert step(0x2f703c, 1) == 0x2f70cc   # skip queueing a TUN request
+print('Userspace-only Android startup and address-change branches passed')

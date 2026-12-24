@@ -2,9 +2,10 @@ package net.kdt.pojavlaunch.multiplayer;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.*;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.graphics.Typeface;
-import android.net.VpnService;
 import android.os.*;
 import android.text.InputType;
 import android.widget.*;
@@ -23,7 +24,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class QuickRoom {
-    private static final int VPN_REQUEST = 0x54ca;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
     private static QuickRoom instance;
@@ -33,9 +33,9 @@ public final class QuickRoom {
     private AlertDialog dialog;
     private TextView status;
     private String pendingCode, room, message;
-    private boolean host, active, vpnUp, approved, ready;
+    private boolean host, active, ready;
     private int generation;
-    private long started, waitingForVpn;
+    private long started;
     private String players = "";
 
     private QuickRoom(Activity activity) { this.activity = activity; }
@@ -63,13 +63,6 @@ public final class QuickRoom {
         instance = null;
     }
 
-    public static void permissionResult(Activity a, int request, int result) {
-        QuickRoom q = instance;
-        if (request != VPN_REQUEST || q == null || q.activity != a || !q.active || q.started != 0) return;
-        if (result == Activity.RESULT_OK) q.begin();
-        else q.fail("未获得 VPN 授权，联机已取消。");
-    }
-
     private void dismiss() {
         if (dialog != null) dialog.dismiss();
         dialog = null;
@@ -81,7 +74,7 @@ public final class QuickRoom {
         if (active) { progress(); return; }
         dialog = new AlertDialog.Builder(activity).setTitle("快速联机")
                 .setMessage("陶瓦联机  ·  支持 FCL / HMCL 的 U/ 邀请码\n\n"
-                        + "使用 P2P 直连，需授权 Android VPN，会替换当前 VPN。仅向信任的朋友分享邀请码。")
+                        + "P2P 直连，无需系统 VPN。请只向信任的朋友分享邀请码。")
                 .setPositiveButton("创建房间", (d, which) -> request(null))
                 .setNeutralButton("加入房间", (d, which) -> invite(""))
                 .setNegativeButton("取消", null).show();
@@ -118,43 +111,30 @@ public final class QuickRoom {
         return (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
     }
 
-    private void request(String code) {
+    private void request(final String code) {
         dismiss();
         generation = ++serial;
         active = true;
         host = code == null;
         pendingCode = code;
-        vpnUp = approved = ready = false;
+        ready = false;
         room = null;
         players = "";
-        started = waitingForVpn = 0;
-        message = "正在请求 VPN 权限…";
-        try {
-            Intent intent = VpnService.prepare(activity);
-            if (intent == null) begin();
-            else activity.startActivityForResult(intent, VPN_REQUEST);
-        } catch (RuntimeException e) { fail("系统无法打开 VPN 授权页面。"); }
-    }
-
-    private void begin() {
         started = SystemClock.elapsedRealtime();
         message = "正在启动陶瓦…";
         progress();
         final int id = generation;
-        final String code = pendingCode;
         WORK.execute(() -> {
             try {
                 if (!initialized) {
-                    TerracottaAndroidAPI.initialize(activity.getApplicationContext(),
-                            () -> MAIN.post(QuickRoom::startVpn));
+                    TerracottaAndroidAPI.initialize(activity.getApplicationContext());
                     initialized = true;
                 }
                 net.kdt.pojavlaunch.value.MinecraftAccount account = PojavProfile.getCurrentProfileContent(activity, null);
                 String name = account == null ? null : account.username;
                 if (code == null) {
-                    TerracottaAndroidAPI.setScanning(null, name, null);
-                } else if (TerracottaAndroidAPI.parseRoomCode(code) != TerracottaAndroidAPI.RoomType.SCAFFOLDING
-                        || !TerracottaAndroidAPI.setGuesting(code, name, null)) {
+                    TerracottaAndroidAPI.setScanning(name);
+                } else if (!TerracottaAndroidAPI.setGuesting(code, name)) {
                     error(id, "邀请码校验失败，请核对房主分享的 U/ 邀请码。");
                     return;
                 }
@@ -163,36 +143,11 @@ public final class QuickRoom {
         });
     }
 
-    private static void startVpn() {
-        QuickRoom q = instance;
-        if (q != null && q.active) {
-            try {
-                Intent i = new Intent(q.activity, RoomVpnService.class).putExtra("room", q.generation);
-                q.activity.startForegroundService(i);
-                return;
-            } catch (RuntimeException e) { q.fail("无法启动 VPN 服务，请保持游戏在前台。"); }
-        }
-        rejectPending();
-    }
-
-    private static void rejectPending() {
-        try { TerracottaAndroidAPI.getPendingVpnServiceRequest().reject(); }
-        catch (IllegalStateException ignored) {}
-    }
-
-    static boolean current(Intent intent) {
-        return instance != null && intent != null && instance.active
-                && intent.getIntExtra("room", -1) == instance.generation;
-    }
-
-    static void vpnReady() { if (instance != null) instance.vpnUp = true; }
-    static void vpnError(String text) { if (instance != null && instance.active) instance.fail(text); }
-
     private boolean live(int id) { return active && instance == this && id == generation; }
 
     private void poll(int id) {
         if (!live(id)) return;
-        final boolean check = !host && !approved;
+        final boolean check = !host && !ready;
         WORK.execute(() -> {
             try {
                 JSONObject data = new JSONObject(TerracottaAndroidAPI.getState());
@@ -239,15 +194,7 @@ public final class QuickRoom {
                 break;
             case "host-ok":
             case "guest-ok":
-                approved = true;
                 players = names(data.optJSONArray("profiles"));
-                if (!vpnUp) {
-                    long now = SystemClock.elapsedRealtime();
-                    if (waitingForVpn == 0) waitingForVpn = now;
-                    if (now - waitingForVpn > 30_000L) { fail("VPN 未能就绪，请重新连接。"); return; }
-                    message = "正在建立 VPN 连接…";
-                    break;
-                }
                 if (!ready) {
                     ready = true;
                     room = data.optString("room");
@@ -323,13 +270,11 @@ public final class QuickRoom {
         WORK.execute(() -> {
             if (!initialized) return;
             try {
-                rejectPending();
                 TerracottaAndroidAPI.setWaiting();
             } catch (RuntimeException e) {
                 android.util.Log.w("QuickRoom", "Cannot reset room", e);
             }
         });
-        activity.stopService(new Intent(activity, RoomVpnService.class));
     }
 
     private void error(int id, String info) { MAIN.post(() -> { if (live(id)) fail(info); }); }

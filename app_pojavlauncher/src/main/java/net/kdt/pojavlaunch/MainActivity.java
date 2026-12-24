@@ -427,7 +427,6 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        QuickRoom.permissionResult(this, requestCode, resultCode);
         if (frameRateOverlay != null && frameRateOverlay.handleExport(requestCode, resultCode, data)) return;
 
         if (requestCode == 1 && resultCode == Activity.RESULT_OK) {
