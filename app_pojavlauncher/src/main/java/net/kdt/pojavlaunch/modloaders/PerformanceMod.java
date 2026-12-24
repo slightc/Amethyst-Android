@@ -10,6 +10,7 @@ public enum PerformanceMod {
     IMMEDIATELY_FAST("immediatelyfast", "ImmediatelyFast"),
     ENTITY_CULLING("entityculling", "Entity Culling"),
     C2ME("c2me", "C2ME"),
+    SCALABLE_LUX("scalablelux", "ScalableLux"),
     CHUNK_MONITOR("amethyst_chunk_monitor", "Chunk HUD");
 
     public final String id, label;

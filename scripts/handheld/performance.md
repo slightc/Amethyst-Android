@@ -1,7 +1,7 @@
 # Performance mod profiles
 
 Under Performance mods, select any combination of Sodium, Lithium, FerriteCore,
-ImmediatelyFast, Entity Culling, C2ME and Chunk HUD. Save to resolve Fabric builds for the selected Minecraft
+ImmediatelyFast, Entity Culling, C2ME, ScalableLux and Chunk HUD. Save to resolve Fabric builds for the selected Minecraft
 release. Each profile has its own selections. The existing Sodium preference and
 pinned filename remain valid. Fresh profiles do not opt into additional mods.
 The existing handheld preset still requests Sodium and Controlify.
@@ -19,6 +19,13 @@ C2ME and Chunk HUD default to off. C2ME uses the Fabric project VSNURh3q.
 Release builds take priority over beta builds. For versions where C2ME
 only publishes alphas, the installer labels the selected alpha explicitly.
 Back up the world before trying a new world generation mod.
+
+ScalableLux is an independent, opt-in lighting optimization. The installer
+selects a listed Fabric release or beta from project Ps1zyz6x for the selected
+Minecraft version. It does not enable C2ME, change shader settings or select
+an alpha. For 26.1.2 the tested release is 0.2.0. For 1.20.1 there is no
+compatible build. Leave it off on that version. To measure its effect,
+keep C2ME and Chunk HUD enabled and toggle only ScalableLux between runs.
 
 Chunk HUD uses the bundled JVM agent independently of incremental backups.
 The profile uses Fabric Loader even with just the monitor enabled, so the

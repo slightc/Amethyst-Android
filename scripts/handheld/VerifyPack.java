@@ -68,7 +68,7 @@ public class VerifyPack {
         }
         String performance = System.getProperty("performanceMods");
         if (performance != null) {
-            var supported = Set.of("sodium", "lithium", "ferritecore", "immediatelyfast", "entityculling", "c2me");
+            var supported = Set.of("sodium", "lithium", "ferritecore", "immediatelyfast", "entityculling", "c2me", "scalablelux");
             var expected = performance.isEmpty() ? Set.<String>of() : Set.of(performance.split(","));
             if (!supported.containsAll(expected)) throw new IllegalArgumentException(performance);
             excluded.addAll(supported);
@@ -78,7 +78,7 @@ public class VerifyPack {
         }
         required.removeAll(excluded);
         var versions = new HashMap<String, String>();
-        for (String id : List.of("controlify", "iris", "sodium", "entityculling", "c2me")) {
+        for (String id : List.of("controlify", "iris", "sodium", "entityculling", "c2me", "scalablelux")) {
             String expected = System.getProperty(id + "Version");
             if (expected != null) {
                 versions.put(id, expected);
