@@ -313,6 +313,8 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
                 case FERRITE_CORE: purpose = localized("Memory usage", "降低内存占用", "降低記憶體佔用"); break;
                 case IMMEDIATELY_FAST: purpose = localized("HUD and entities", "界面与实体渲染", "介面與實體渲染"); break;
                 case ENTITY_CULLING: purpose = localized("Skip occluded entities", "跳过被遮挡的实体", "略過被遮擋的實體"); break;
+                case C2ME: purpose = localized("Parallel chunk generation and loading", "多线程区块生成与加载", "多執行緒區塊生成與載入"); break;
+                case CHUNK_MONITOR: purpose = localized("Chunk performance monitor", "区块性能监控", "區塊效能監控"); break;
                 default: throw new AssertionError(mod);
             }
             toggle.setText(mod.label + " · " + purpose);

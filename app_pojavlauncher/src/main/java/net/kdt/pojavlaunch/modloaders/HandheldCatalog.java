@@ -31,10 +31,10 @@ public final class HandheldCatalog {
     static final String API = "fabric-api", YACL = "yet_another_config_lib_v3",
             IRIS = "iris", SODIUM = "sodium", CONTROL = "controlify", MENU = "modmenu";
     // Append new projects to keep the bit positions in existing cache filenames stable.
-    static final String[] ORDER = {API, YACL, SODIUM, CONTROL, MENU, "lithium", "ferritecore", "immediatelyfast", IRIS, "entityculling"};
-    private static final String[] PROJECTS = {"P7dR8mSH", "1eAoo2KR", "AANobbMI", "DOUdJVEm", "mOgUt4GM", "gvQqBUqZ", "uXXizFIs", "5ZwdcRci", "YL57xq9U", "NNAgCjsB"};
-    private static final String[] SLUGS = {"fabric-api", "yacl", "sodium", "controlify", "mOgUt4GM", "lithium", "ferrite-core", "immediatelyfast", IRIS, "entityculling"};
-    private static final String[] LABELS = {"Fabric API", "YACL", "Sodium", "Controlify", "Mod Menu", "Lithium", "FerriteCore", "ImmediatelyFast", "Iris", "Entity Culling"};
+    static final String[] ORDER = {API, YACL, SODIUM, CONTROL, MENU, "lithium", "ferritecore", "immediatelyfast", IRIS, "entityculling", "c2me"};
+    private static final String[] PROJECTS = {"P7dR8mSH", "1eAoo2KR", "AANobbMI", "DOUdJVEm", "mOgUt4GM", "gvQqBUqZ", "uXXizFIs", "5ZwdcRci", "YL57xq9U", "NNAgCjsB", "VSNURh3q"};
+    private static final String[] SLUGS = {"fabric-api", "yacl", "sodium", "controlify", "mOgUt4GM", "lithium", "ferrite-core", "immediatelyfast", IRIS, "entityculling", "c2me-fabric"};
+    private static final String[] LABELS = {"Fabric API", "YACL", "Sodium", "Controlify", "Mod Menu", "Lithium", "FerriteCore", "ImmediatelyFast", "Iris", "Entity Culling", "C2ME"};
     private static final String META = "https://meta.fabricmc.net/v2/versions/";
     private static final String MODRINTH = "https://api.modrinth.com/v2/project/";
     static final String CDN = "https://cdn.modrinth.com/data/";
@@ -66,7 +66,7 @@ public final class HandheldCatalog {
 
     static final class Release {
         final String id, label, key, filename, url, sha512, version, published;
-        final boolean beta, single;
+        final boolean beta, single, alpha;
         final Map<String, String> required = new LinkedHashMap<>();
 
         Release(int i, JsonObject item) throws IOException {
@@ -74,9 +74,11 @@ public final class HandheldCatalog {
             label = LABELS[i];
             key = item.get("id").getAsString();
             published = item.get("date_published").getAsString();
-            beta = "beta".equals(item.get("version_type").getAsString());
+            alpha = "alpha".equals(item.get("version_type").getAsString());
+            beta = alpha || "beta".equals(item.get("version_type").getAsString());
             single = item.getAsJsonArray("game_versions").size() == 1;
-            version = item.get("version_number").getAsString().replaceFirst("^mc[0-9.]+-", "")
+            String rawVersion = item.get("version_number").getAsString();
+            version = id.equals("c2me") ? rawVersion : item.get("version_number").getAsString().replaceFirst("^mc[0-9.]+-", "")
                     .split("\\+", 2)[0].replaceFirst("-fabric$", "");
             JsonObject file = item.getAsJsonObject("file");
             url = file.get("url").getAsString();
@@ -98,6 +100,7 @@ public final class HandheldCatalog {
         }
 
         String description() {
+            if (alpha) return label + " " + version + " (Alpha)";
             return label + " " + version + (beta && !version.contains("beta") ? " Beta" : "");
         }
     }
@@ -166,7 +169,8 @@ public final class HandheldCatalog {
             for (JsonElement element : request(url)) {
                 JsonObject item = element.getAsJsonObject();
                 String type = item.get("version_type").getAsString();
-                if (!("release".equals(type) || "beta".equals(type))
+                if (!("release".equals(type) || "beta".equals(type)
+                        || ("c2me".equals(ORDER[i]) && "alpha".equals(type)))
                         || !PROJECTS[i].equals(item.get("project_id").getAsString())
                         || !"listed".equals(item.get("status").getAsString())
                         || !item.getAsJsonArray("loaders").contains(new com.google.gson.JsonPrimitive("fabric"))) continue;

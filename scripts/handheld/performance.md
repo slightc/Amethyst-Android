@@ -1,7 +1,7 @@
 # Performance mod profiles
 
 Under Performance mods, select any combination of Sodium, Lithium, FerriteCore,
-ImmediatelyFast and Entity Culling. Save to resolve Fabric builds for the selected Minecraft
+ImmediatelyFast, Entity Culling, C2ME and Chunk HUD. Save to resolve Fabric builds for the selected Minecraft
 release. Each profile has its own selections. The existing Sodium preference and
 pinned filename remain valid. Fresh profiles do not opt into additional mods.
 The existing handheld preset still requests Sodium and Controlify.
@@ -12,6 +12,37 @@ can mention a different patch. For instance, ImmediatelyFast 1.5.6+1.20.4
 also lists 1.20.1. Saving validates the project and download URL, SHA-512,
 Fabric mod ID and direct version constraints. Fabric performs the final
 dependency resolution at launch.
+
+## Single-player flight
+
+C2ME and Chunk HUD default to off. C2ME uses the Fabric project VSNURh3q.
+Release builds take priority over beta builds. For versions where C2ME
+only publishes alphas, the installer labels the selected alpha explicitly.
+Back up the world before trying a new world generation mod.
+
+Chunk HUD uses the bundled JVM agent independently of incremental backups.
+The profile uses Fabric Loader even with just the monitor enabled, so the
+agent can match intermediary names on 1.20/1.21 and named classes on 26.x.
+Missing measurements display a dash. The top-right panel updates each second.
+
+| Field | Measurement |
+| --- | --- |
+| GEN/s | Completed biome decoration calls across dimensions, a proxy for new terrain. |
+| LOAD/s | Non-null client chunk packet applications, including replacements. |
+| Q peak | Largest sampled pending render task count over five 200 ms samples. Sodium takes precedence over vanilla. |
+| MSPT | Mean time inside completed MinecraftServer ticks, excluding inter-tick sleep. Turns amber above 50 ms. |
+
+The queue counts render tasks, which can include sorting and multiple sections
+of one chunk. The two rates count different stages and need not agree.
+For an A/B flight, keep the HUD on and change only C2ME. Restore the same
+snapshot before each flight so both runs encounter the same ungenerated terrain.
+Use a repeat pass to measure previously generated areas.
+
+Run `scripts/handheld/verify-chunks.sh /absolute/path/to/snapshot-agent.jar`
+to exercise the agent without Minecraft. Use VerifyPack with
+`-DsodiumOnly=true -DperformanceMods=c2me` to check a C2ME-only mod set.
+
+## Other settings
 
 Entity Culling is opt-in. It skips rendering occluded entities and block
 entities. It shares Fabric API with Controlify, including when one of the

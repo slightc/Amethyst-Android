@@ -61,6 +61,7 @@ public final class FrameRateOverlay extends View implements Runnable {
         params.leftMargin = Math.round(10 * density);
         params.topMargin = Math.round(10 * density);
         container.addView(this, params);
+        ChunkOverlay.attach(container);
     }
 
     @Override protected void onAttachedToWindow() {

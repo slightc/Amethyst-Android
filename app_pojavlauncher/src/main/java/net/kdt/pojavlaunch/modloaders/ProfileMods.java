@@ -46,6 +46,7 @@ public final class ProfileMods {
     public static boolean enabled(MinecraftProfile profile, PerformanceMod mod) {
         Boolean value = mod.setting(profile);
         if (value != null) return value;
+        if (mod == PerformanceMod.CHUNK_MONITOR) return false;
         return hasLocalJar(profile, mod.id + "(?:[-+_](?:fabric|mc|[0-9]).*)?");
     }
 
@@ -127,7 +128,12 @@ public final class ProfileMods {
         boolean culling = selected.contains(PerformanceMod.ENTITY_CULLING);
         if (culling) requested.add(API);
         if (controller) requested.addAll(Arrays.asList(API, YACL, CONTROL, MENU));
-        for (PerformanceMod mod : selected) requested.add(mod.id);
+        // The bundled monitor uses Fabric's intermediary names on obfuscated releases.
+        // It needs a loader there, but no third-party mod or download of its own.
+        boolean monitor = selected.contains(PerformanceMod.CHUNK_MONITOR);
+        if (monitor && !game.matches("1\\.(20|21)(\\.[0-9]+)?|26\\.[1-4](\\.[0-9]+)?"))
+            throw new IOException("Chunk HUD: unsupported Minecraft " + game);
+        for (PerformanceMod mod : selected) if (mod != PerformanceMod.CHUNK_MONITOR) requested.add(mod.id);
         Map<String, FabricRequirements> installed = FABRIC.matcher(original).matches()
                 ? present(new File(Tools.getGameDirPath(draft), "mods"), requested)
                 : new LinkedHashMap<>();
@@ -179,10 +185,11 @@ public final class ProfileMods {
                 missing.add(SODIUM);
             }
         }
-        for (PerformanceMod mod : selected) if (!installed.containsKey(mod.id)) missing.add(mod.id);
+        for (PerformanceMod mod : selected)
+            if (mod != PerformanceMod.CHUNK_MONITOR && !installed.containsKey(mod.id)) missing.add(mod.id);
         StringBuilder result = new StringBuilder();
         String effective = version;
-        if (!missing.isEmpty()) {
+        if (!missing.isEmpty() || (monitor && !fabric.matches())) {
             progress.update(0, "Fabric");
             HandheldPack pack = HandheldCatalog.load(false, missing).forProfile(game, missing);
             pack.installLoader();
@@ -235,7 +242,8 @@ public final class ProfileMods {
     }
 
     public static void addArguments(MinecraftProfile profile, List<String> args) throws IOException {
-        if (profile.incrementalBackups) {
+        boolean monitor = Boolean.TRUE.equals(PerformanceMod.CHUNK_MONITOR.setting(profile));
+        if (profile.incrementalBackups || monitor) {
             try {
                 File agent = new File(Tools.DIR_DATA, "snapshot-agent.jar");
                 File tmp = File.createTempFile("snapshot-agent", ".tmp", agent.getParentFile());
@@ -257,7 +265,8 @@ public final class ProfileMods {
                     while (boot >= 0 && !args.get(boot).startsWith(prefix)) boot--;
                     if (boot < 0) args.add(prefix + agent);
                     else args.set(boot, args.get(boot) + File.pathSeparator + agent);
-                    args.add("-javaagent:" + agent + "=" + game);
+                    if (monitor) net.kdt.pojavlaunch.prefs.ChunkOverlay.configure(args);
+                    args.add("-javaagent:" + agent + (profile.incrementalBackups ? "=" + game : ""));
                 } finally {
                     tmp.delete();
                 }
@@ -275,7 +284,7 @@ public final class ProfileMods {
             if (Boolean.FALSE.equals(profile.controllerSupport)) disabled.add(CONTROL);
             for (PerformanceMod mod : PerformanceMod.values()) {
                 if (profile.shaderSupport && mod == PerformanceMod.SODIUM) continue;
-                if (Boolean.FALSE.equals(mod.setting(profile))) disabled.add(mod.id);
+                if (mod != PerformanceMod.CHUNK_MONITOR && Boolean.FALSE.equals(mod.setting(profile))) disabled.add(mod.id);
             }
             if (!disabled.isEmpty()) args.add("-Dfabric.debug.disableModIds=" + String.join(",", disabled));
         }

@@ -7,6 +7,7 @@ dependencies {
 sourceSets.main.java {
     srcDir '../app_pojavlauncher/src/main/java'
     include 'net/kdt/pojavlaunch/backup/Snapshot*.java'
+    include 'net/kdt/pojavlaunch/backup/Chunk*.java'
     exclude '**/SnapshotUi.java'
     include 'net/kdt/pojavlaunch/backup/WorldBackups.java'
     include 'net/kdt/pojavlaunch/backup/LevelData.java'
@@ -21,7 +22,7 @@ tasks.named('compileJava') {
 tasks.named('jar') {
     archiveFileName = 'snapshot-agent.jar'
     manifest { attributes 'Premain-Class': 'net.kdt.pojavlaunch.backup.SnapshotAgent' }
-    eachFile { if (it.name == 'SnapshotTransformer.class' && !it.path.startsWith('private/')) it.path = 'private/' + it.path }
+    eachFile { if (it.name in ['SnapshotTransformer.class', 'ChunkTransformer.class'] && !it.path.startsWith('private/')) it.path = 'private/' + it.path }
     into('private') {
         from { configurations.runtimeClasspath.collect { zipTree(it) } }
         include 'org/objectweb/asm/**'

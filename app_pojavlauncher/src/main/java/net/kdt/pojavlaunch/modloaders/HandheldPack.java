@@ -52,7 +52,14 @@ public final class HandheldPack {
     void add(Release release) {
         if (CONTROL.equals(release.id) && Controlify26.applies(game)
                 && !Controlify26.COMPATIBLE.equals(release.sha512)) return;
-        choices.get(release.id).add(release);
+        List<Release> options = choices.get(release.id);
+        // Some older C2ME lines only ship alpha builds. Never prefer a nightly over a
+        // stable/beta artifact explicitly listed for the same Minecraft version.
+        if ("c2me".equals(release.id) && !options.isEmpty()) {
+            if (release.alpha && !options.get(0).alpha) return;
+            if (!release.alpha && options.get(0).alpha) options.clear();
+        }
+        options.add(release);
     }
 
     void sort() {

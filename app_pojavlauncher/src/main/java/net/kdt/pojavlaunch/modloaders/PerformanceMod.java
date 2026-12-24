@@ -8,7 +8,9 @@ public enum PerformanceMod {
     LITHIUM("lithium", "Lithium"),
     FERRITE_CORE("ferritecore", "FerriteCore"),
     IMMEDIATELY_FAST("immediatelyfast", "ImmediatelyFast"),
-    ENTITY_CULLING("entityculling", "Entity Culling");
+    ENTITY_CULLING("entityculling", "Entity Culling"),
+    C2ME("c2me", "C2ME"),
+    CHUNK_MONITOR("amethyst_chunk_monitor", "Chunk HUD");
 
     public final String id, label;
 
